@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderTaxiReadback } from "../phraseology";
+import { renderLandingReadback, renderTaxiReadback } from "../phraseology";
 import { enbr } from "../../airports/enbr";
 import type { Clearance } from "../engine-state";
 
@@ -34,5 +34,13 @@ describe("renderTaxiReadback", () => {
     const message = renderTaxiReadback("SAS123", enbr.graph, clearance);
 
     expect(message).toBe("SAS123, taxi to stand Stand 1.");
+  });
+});
+
+describe("renderLandingReadback", () => {
+  it("renders ICAO-style Readback Phraseology for a landing clearance", () => {
+    const message = renderLandingReadback("NAX456");
+
+    expect(message).toBe("NAX456, cleared to land.");
   });
 });

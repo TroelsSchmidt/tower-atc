@@ -74,3 +74,8 @@ export function renderTaxiReadback(
     ? `${callsign}, taxi to ${destination} via ${route}.`
     : `${callsign}, taxi to ${destination}.`;
 }
+
+/** Renders the Readback Phraseology for an accepted landing clearance (ticket #6). */
+export function renderLandingReadback(callsign: string): string {
+  return `${callsign}, cleared to land.`;
+}

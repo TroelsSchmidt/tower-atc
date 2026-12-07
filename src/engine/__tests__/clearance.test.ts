@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTaxiClearance } from "../clearance";
+import { buildLandingClearance, buildTaxiClearance } from "../clearance";
 import { generateSession } from "../session";
 import { enbr } from "../../airports/enbr";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
@@ -124,5 +124,51 @@ describe("buildTaxiClearance", () => {
     });
 
     expect(built.ok).toBe(false);
+  });
+});
+
+const arrivalFlight: Flight = {
+  id: "FLT-002",
+  callsign: "NAX456",
+  airline: "Norwegian Air Shuttle",
+  aircraftType: "B738",
+  direction: "arrival",
+  scheduledAppearanceMs: 0,
+  startingNodeId: "RWY17",
+  destinationNodeId: "STAND_1",
+};
+
+describe("buildLandingClearance", () => {
+  it("accepts a landing clearance Command for an Aircraft on final", () => {
+    const aircraft: Aircraft = { flightId: "FLT-002", phase: "on_final", nodeId: "RWY17" };
+    const state = stateWith(arrivalFlight, aircraft);
+
+    const built = buildLandingClearance(state, { kind: "land", callsign: "NAX456" });
+
+    expect(built.ok).toBe(true);
+  });
+
+  it("rejects a landing clearance Command for an Aircraft that is not on final", () => {
+    const aircraft: Aircraft = { flightId: "FLT-002", phase: "taxi_in", nodeId: "STAND_1" };
+    const state = stateWith(arrivalFlight, aircraft);
+
+    const built = buildLandingClearance(state, { kind: "land", callsign: "NAX456" });
+
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.reason).toContain("taxi in");
+    }
+  });
+
+  it("rejects a landing clearance Command for an unknown callsign", () => {
+    const aircraft: Aircraft = { flightId: "FLT-002", phase: "on_final", nodeId: "RWY17" };
+    const state = stateWith(arrivalFlight, aircraft);
+
+    const built = buildLandingClearance(state, { kind: "land", callsign: "NAX999" });
+
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.reason).toContain("NAX999");
+    }
   });
 });

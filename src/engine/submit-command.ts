@@ -9,8 +9,8 @@
  */
 
 import { parseCommand } from "./command-parser";
-import { buildTaxiClearance } from "./clearance";
-import { renderTaxiReadback } from "./phraseology";
+import { buildLandingClearance, buildTaxiClearance } from "./clearance";
+import { renderLandingReadback, renderTaxiReadback } from "./phraseology";
 import type { Aircraft, CommandResult, EngineState } from "./engine-state";
 
 export interface SubmitCommandOutcome {
@@ -30,6 +30,32 @@ export function submitCommand(
   const parsed = parseCommand(rawInput);
   if (parsed.kind === "parse_error") {
     return rejected(state, parsed.reason);
+  }
+
+  if (parsed.kind === "land") {
+    const built = buildLandingClearance(state, parsed);
+    if (!built.ok) {
+      return rejected(state, built.reason);
+    }
+
+    const { flight, aircraft } = built;
+    const updatedAircraft: Aircraft = {
+      ...aircraft,
+      phase: "landing_roll",
+      landingRollProgressMs: 0,
+    };
+
+    const engineState: EngineState = {
+      ...state,
+      aircraft: state.aircraft.map((candidate) =>
+        candidate.flightId === aircraft.flightId ? updatedAircraft : candidate,
+      ),
+    };
+
+    return {
+      engineState,
+      result: { accepted: true, message: renderLandingReadback(flight.callsign) },
+    };
   }
 
   const built = buildTaxiClearance(state, parsed);

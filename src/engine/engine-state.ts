@@ -70,6 +70,14 @@ export interface Flight {
    * for an arrival. Full final-approach modeling is out of scope here.
    */
   startingNodeId: string;
+  /**
+   * Movement Area Graph stand/gate node id this Flight is bound for, once
+   * it lands (ticket #6). Only set for arrivals — departures have no
+   * further destination once airborne. The Flight completes exactly once,
+   * when the Aircraft's taxi-in Clearance parks it here (GLOSSARY.md
+   * "Flight").
+   */
+  destinationNodeId?: string;
 }
 
 /**
@@ -100,6 +108,13 @@ export interface Aircraft {
    * when there is no in-progress Clearance.
    */
   taxiProgressMs?: number;
+  /**
+   * Milliseconds accumulated during the `landing_roll` Aircraft Phase
+   * (ticket #6), toward the fixed rollout duration `advance.ts` uses to
+   * transition a landed Aircraft to `vacating`. Undefined outside of
+   * `landing_roll`.
+   */
+  landingRollProgressMs?: number;
 }
 
 /** The result of submitting a Command: accepted with Readback Phraseology, or rejected with a reason. */
@@ -127,4 +142,18 @@ export interface EngineState {
   flights: readonly Flight[];
   /** Aircraft that have appeared so far, one per activated Flight. */
   aircraft: readonly Aircraft[];
+  /**
+   * Ids of Flights that have completed (GLOSSARY.md "Flight": scored
+   * exactly once, on completion). Ticket #6 adds arrivals completing by
+   * parking at their `destinationNodeId`; a later ticket may add
+   * departures completing on reaching `airborne`, into this same list.
+   */
+  completedFlightIds: readonly string[];
+  /**
+   * Placeholder Shift Score (GLOSSARY.md "Shift Score"): bumped by a fixed
+   * amount exactly once per completed Flight. The real safety/efficiency
+   * formula is a later ticket's job (#8); this only guarantees the
+   * "completed exactly once" contract completed Flights need.
+   */
+  shiftScore: number;
 }

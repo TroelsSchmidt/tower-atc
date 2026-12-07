@@ -6,14 +6,19 @@
  * parser only knows the shorthand grammar, never graph/Aircraft Phase
  * rules or ICAO wording.
  *
- * Shorthand grammar (ticket #4, ground movement only):
+ * Shorthand grammar (ticket #4, ground movement; ticket #6 adds landing
+ * clearances):
  *
  *   <CALLSIGN> TAXI <DESTINATION_NODE_ID>
+ *   <CALLSIGN> LAND
  *
  * e.g. "SAS123 TAXI STAND_1" or "SAS123 TAXI A2" (a Partial Taxi Clearance
  * stopping short at an intermediate Movement Area Graph node — see
  * GLOSSARY.md "Partial Taxi Clearance"; there is no separate syntax for
- * "partial" vs. "full", only a different destination node id).
+ * "partial" vs. "full", only a different destination node id), or
+ * "NAX456 LAND" (a landing clearance for an Aircraft on final; taxi-in
+ * afterwards reuses the exact same TAXI verb above, there is no separate
+ * taxi-in syntax).
  *
  * Tokens are whitespace-separated and case-insensitive; callsigns and node
  * ids are normalized to uppercase since that's how both are represented in
@@ -26,12 +31,17 @@ export interface ParsedTaxiCommand {
   destinationNodeId: string;
 }
 
+export interface ParsedLandCommand {
+  kind: "land";
+  callsign: string;
+}
+
 export interface ParseError {
   kind: "parse_error";
   reason: string;
 }
 
-export type ParsedCommand = ParsedTaxiCommand | ParseError;
+export type ParsedCommand = ParsedTaxiCommand | ParsedLandCommand | ParseError;
 
 function parseError(reason: string): ParseError {
   return { kind: "parse_error", reason };
@@ -47,9 +57,18 @@ export function parseCommand(raw: string): ParsedCommand {
   const callsign = callsignToken.toUpperCase();
   const target = (targetToken ?? "").toUpperCase();
 
+  if (target === "LAND") {
+    if (rest.length > 0) {
+      return parseError(
+        `LAND Command for "${callsign}" has unexpected extra tokens: ${rest.join(" ")}`,
+      );
+    }
+    return { kind: "land", callsign };
+  }
+
   if (target !== "TAXI") {
     return parseError(
-      `Unknown Command Target "${targetToken ?? ""}" for "${callsign}" (expected TAXI)`,
+      `Unknown Command Target "${targetToken ?? ""}" for "${callsign}" (expected TAXI or LAND)`,
     );
   }
 

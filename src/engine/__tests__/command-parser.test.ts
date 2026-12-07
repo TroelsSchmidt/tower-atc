@@ -51,4 +51,19 @@ describe("parseCommand", () => {
     const parsed = parseCommand("SAS123 TAXI STAND_1 EXTRA");
     expect(parsed.kind).toBe("parse_error");
   });
+
+  it("parses a landing clearance Command into a callsign, with no destination", () => {
+    const parsed = parseCommand("NAX456 LAND");
+    expect(parsed).toEqual({ kind: "land", callsign: "NAX456" });
+  });
+
+  it("is case-insensitive on the LAND keyword and normalizes callsign case", () => {
+    const parsed = parseCommand("nax456 land");
+    expect(parsed).toEqual({ kind: "land", callsign: "NAX456" });
+  });
+
+  it("rejects a landing clearance Command with unexpected extra tokens", () => {
+    const parsed = parseCommand("NAX456 LAND RWY17");
+    expect(parsed.kind).toBe("parse_error");
+  });
 });

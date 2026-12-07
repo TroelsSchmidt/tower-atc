@@ -50,6 +50,19 @@ function pickStartingNodeId(
   return pick(random, candidates).id;
 }
 
+/** Picks a stand/gate node id for an arrival Flight's destination (ticket #6). */
+function pickDestinationNodeId(random: Random, airport: Airport): string {
+  const candidates = airport.graph
+    .allNodes()
+    .filter((node) => node.kind === "stand" || node.kind === "gate");
+  if (candidates.length === 0) {
+    throw new Error(
+      `Airport "${airport.icao}" has no stand/gate nodes to park an arrival Flight at`,
+    );
+  }
+  return pick(random, candidates).id;
+}
+
 function generateFlight(
   random: Random,
   airport: Airport,
@@ -66,6 +79,8 @@ function generateFlight(
     direction,
     scheduledAppearanceMs: randomInt(random, durationMs),
     startingNodeId: pickStartingNodeId(random, airport, direction),
+    destinationNodeId:
+      direction === "arrival" ? pickDestinationNodeId(random, airport) : undefined,
   };
 }
 
@@ -100,5 +115,7 @@ export function generateSession(
     elapsedMs: 0,
     flights,
     aircraft: [],
+    completedFlightIds: [],
+    shiftScore: 0,
   };
 }
