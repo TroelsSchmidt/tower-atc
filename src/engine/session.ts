@@ -117,5 +117,6 @@ export function generateSession(
     aircraft: [],
     completedFlightIds: [],
     shiftScore: 0,
+    sessionEnded: false,
   };
 }

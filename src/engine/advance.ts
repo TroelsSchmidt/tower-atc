@@ -40,8 +40,83 @@ export const TAKEOFF_ROLL_EDGE_DURATION_MS = 5_000;
  */
 export const LANDING_ROLL_DURATION_MS = 20_000;
 
-/** Placeholder Shift Score increment applied exactly once per newly completed Flight (the real formula is ticket #8's job). */
-const PLACEHOLDER_SCORE_PER_COMPLETED_FLIGHT = 1;
+/**
+ * Shift Score formula (ticket #8, GLOSSARY.md "Shift Score"; see issue #1's
+ * parent "Scoring" decision: a single rolling value, updated only on Flight
+ * completion, no mid-Flight partial scoring). The spec leaves the exact
+ * formula open, so this is a deliberate, documented implementation
+ * decision:
+ *
+ * Each completed Flight earns a 0-100 per-Flight score, the mean of two
+ * equally-weighted components:
+ *
+ * - Efficiency: how its actual completion time (from the Aircraft
+ *   appearing to the Flight completing) compares to a fixed baseline
+ *   target duration for its direction (`DEPARTURE_TARGET_DURATION_MS` /
+ *   `ARRIVAL_TARGET_DURATION_MS`, chosen as a roughly typical taxi +
+ *   runway-maneuver time at this engine's fixed edge durations). At or
+ *   under the target scores the full 100; over it scores
+ *   `100 * target / actual`, so a Flight that took twice as long scores 50,
+ *   asymptotically approaching (never reaching) 0 the longer it drags on.
+ *
+ * - Procedural smoothness: illegal Commands are already rejected by the
+ *   engine and never reach the Aircraft (and, per the "rejected Command
+ *   never mutates state" contract, must not be tracked by mutating state
+ *   on rejection either — see `submit-command.ts`), so this instead counts
+ *   *accepted* Commands actually needed against the Aircraft
+ *   (`acceptedCommandCount`). A Flight handled with only its essential
+ *   Commands (one taxi + one takeoff clearance for a departure; one
+ *   landing + one taxi-in clearance for an arrival) scores the full 100;
+ *   each additional accepted Command beyond that baseline (e.g. a
+ *   re-route, or an extra Hold Short/Continue cycle) costs
+ *   `COMMAND_COUNT_PENALTY_PER_EXTRA_COMMAND` points, floored at 0 —
+ *   standing in for "safety" in the sense that a controller who needed to
+ *   intervene repeatedly was managing a less smoothly-run Flight.
+ *
+ * The Shift Score itself is the running, unrounded mean of every completed
+ * Flight's per-Flight score so far (an exact incremental average, not
+ * re-rounded each update, to avoid compounding rounding error); the UI
+ * rounds only for display.
+ */
+export const DEPARTURE_TARGET_DURATION_MS = 30_000;
+export const ARRIVAL_TARGET_DURATION_MS = 45_000;
+export const BASELINE_COMMAND_COUNT = 2;
+export const COMMAND_COUNT_PENALTY_PER_EXTRA_COMMAND = 10;
+
+/** How much simulated time elapsed completing `flight`, from the Aircraft's activation to `elapsedMsAtCompletion`. Falls back to counting from Session start if activation time is unknown. */
+function completionDurationMs(aircraft: Aircraft, elapsedMsAtCompletion: number): number {
+  return elapsedMsAtCompletion - (aircraft.activatedAtMs ?? 0);
+}
+
+/** Efficiency component (0-100) of a completed Flight's score: see `completeNewlyFinishedFlights` doc comment. */
+function efficiencyScore(actualDurationMs: number, targetDurationMs: number): number {
+  if (actualDurationMs <= targetDurationMs) {
+    return 100;
+  }
+  return (100 * targetDurationMs) / actualDurationMs;
+}
+
+/** Procedural-smoothness component (0-100) of a completed Flight's score: see `completeNewlyFinishedFlights` doc comment. */
+function commandCountScore(acceptedCommandCount: number): number {
+  const extraCommands = Math.max(0, acceptedCommandCount - BASELINE_COMMAND_COUNT);
+  return Math.max(0, 100 - extraCommands * COMMAND_COUNT_PENALTY_PER_EXTRA_COMMAND);
+}
+
+/** Computes a single completed Flight's 0-100 score (see `completeNewlyFinishedFlights` doc comment for the formula). */
+function computeFlightScore(
+  flight: Flight,
+  aircraft: Aircraft,
+  elapsedMsAtCompletion: number,
+): number {
+  const targetDurationMs =
+    flight.direction === "departure" ? DEPARTURE_TARGET_DURATION_MS : ARRIVAL_TARGET_DURATION_MS;
+  const efficiency = efficiencyScore(
+    completionDurationMs(aircraft, elapsedMsAtCompletion),
+    targetDurationMs,
+  );
+  const smoothness = commandCountScore(aircraft.acceptedCommandCount ?? 0);
+  return (efficiency + smoothness) / 2;
+}
 
 /** Aircraft Phase to adopt once an Aircraft's Clearance completes, based on its kind and the node it stopped at. */
 function phaseAfterClearanceStop(
@@ -247,6 +322,7 @@ function activateDueFlights(state: EngineState, elapsedMs: number): Aircraft[] {
       flightId: flight.id,
       phase: flight.direction === "departure" ? "at_stand" : "on_final",
       nodeId: flight.startingNodeId,
+      activatedAtMs: elapsedMs,
     });
     activatedFlightIds.add(flight.id);
   }
@@ -268,15 +344,18 @@ function hasNewlyFinishedFlight(
 
 /**
  * Marks Flights complete exactly once (GLOSSARY.md "Flight": scored
- * exactly once, on completion) and bumps the placeholder Shift Score,
- * covering both a departure newly reaching `airborne` (ticket #5) and an
- * arrival newly parked at its destination stand (ticket #6) through the
- * same single "mark complete once" guard.
+ * exactly once, on completion) and folds each newly completed Flight's
+ * score into the rolling Shift Score (see the formula doc comment above
+ * `DEPARTURE_TARGET_DURATION_MS`), covering both a departure newly
+ * reaching `airborne` (ticket #5) and an arrival newly parked at its
+ * destination stand (ticket #6) through the same single "mark complete
+ * once" guard.
  */
 function completeNewlyFinishedFlights(
   state: EngineState,
   previousAircraft: readonly Aircraft[],
   nextAircraft: readonly Aircraft[],
+  elapsedMs: number,
 ): Pick<EngineState, "completedFlightIds" | "shiftScore"> {
   let completedFlightIds = state.completedFlightIds;
   let shiftScore = state.shiftScore;
@@ -294,8 +373,10 @@ function completeNewlyFinishedFlights(
       continue;
     }
 
+    const completedCountBefore = completedFlightIds.length;
+    const flightScore = computeFlightScore(flight, next, elapsedMs);
+    shiftScore = (shiftScore * completedCountBefore + flightScore) / (completedCountBefore + 1);
     completedFlightIds = [...completedFlightIds, next.flightId];
-    shiftScore += PLACEHOLDER_SCORE_PER_COMPLETED_FLIGHT;
   }
 
   return { completedFlightIds, shiftScore };
@@ -303,7 +384,11 @@ function completeNewlyFinishedFlights(
 
 /**
  * Advances the simulated clock by `deltaMs`, activating any Flights whose
- * scheduled appearance time has now arrived.
+ * scheduled appearance time has now arrived. Once `elapsedMs` reaches the
+ * configured `durationMs`, the clock clamps there and `sessionEnded`
+ * becomes (and stays) `true` (ticket #8): the Session ends automatically
+ * at the configured shift duration, regardless of any still in-progress
+ * Flights.
  */
 export function advance(state: EngineState, deltaMs: number): EngineState {
   if (deltaMs < 0) {
@@ -319,7 +404,9 @@ export function advance(state: EngineState, deltaMs: number): EngineState {
     state,
     previousAircraft,
     aircraft,
+    elapsedMs,
   );
+  const sessionEnded = state.sessionEnded || elapsedMs >= state.durationMs;
 
-  return { ...state, elapsedMs, aircraft, completedFlightIds, shiftScore };
+  return { ...state, elapsedMs, aircraft, completedFlightIds, shiftScore, sessionEnded };
 }

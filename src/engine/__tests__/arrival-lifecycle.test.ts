@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, LANDING_ROLL_DURATION_MS, TAXI_EDGE_DURATION_MS } from "../advance";
+import { advance, ARRIVAL_TARGET_DURATION_MS, LANDING_ROLL_DURATION_MS, TAXI_EDGE_DURATION_MS } from "../advance";
 import { submitCommand } from "../submit-command";
 import { generateSession } from "../session";
 import { enbr } from "../../airports/enbr";
@@ -67,13 +67,18 @@ describe("arrival Flight lifecycle", () => {
     expect(parked.phase).toBe("at_stand");
     expect(parked.nodeId).toBe("STAND_1");
     expect(state.completedFlightIds).toEqual(["FLT-002"]);
-    expect(state.shiftScore).toBe(1);
+    // Two accepted Commands (LAND + TAXI) match the baseline, so full
+    // procedural-smoothness (100); the full 70s round trip exceeds
+    // ARRIVAL_TARGET_DURATION_MS (45s), so efficiency =
+    // 100 * 45_000 / 70_000 = 64.28...; per-Flight score = (100 + that) / 2.
+    const expectedScore = (100 + (100 * ARRIVAL_TARGET_DURATION_MS) / 70_000) / 2;
+    expect(state.shiftScore).toBeCloseTo(expectedScore, 10);
 
     // Further ticks (and a redundant re-issued taxi Command) must not
     // complete the Flight a second time.
     submitCommand(state, "NAX456 TAXI STAND_1");
     state = advance(state, 60_000);
     expect(state.completedFlightIds).toEqual(["FLT-002"]);
-    expect(state.shiftScore).toBe(1);
+    expect(state.shiftScore).toBeCloseTo(expectedScore, 10);
   });
 });

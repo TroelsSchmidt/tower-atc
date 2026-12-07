@@ -6,6 +6,12 @@
  * against engine state (`clearance.ts`), and rendering Readback
  * Phraseology from that Clearance (`phraseology.ts`). A rejected Command
  * never mutates `state`.
+ *
+ * `withUpdatedAircraft` also bumps the accepted Aircraft's
+ * `acceptedCommandCount` (ticket #8): every call site below only ever
+ * applies an *accepted* Command's effect, so this stays consistent with
+ * "a rejected Command never mutates `state`" while still feeding the Shift
+ * Score's procedural-smoothness component (see `advance.ts`).
  */
 
 import { parseCommand } from "./command-parser";
@@ -45,7 +51,9 @@ function withUpdatedAircraft(
   return {
     ...state,
     aircraft: state.aircraft.map((candidate) =>
-      candidate.flightId === flightId ? updatedAircraft : candidate,
+      candidate.flightId === flightId
+        ? { ...updatedAircraft, acceptedCommandCount: (candidate.acceptedCommandCount ?? 0) + 1 }
+        : candidate,
     ),
   };
 }

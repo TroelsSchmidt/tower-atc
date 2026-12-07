@@ -34,6 +34,7 @@ describe("generateSession", () => {
     expect(state.aircraft).toEqual([]);
     expect(state.elapsedMs).toBe(0);
     expect(state.durationMs).toBe(60 * 60_000);
+    expect(state.sessionEnded).toBe(false);
 
     for (const flight of state.flights) {
       expect(flight.id).toEqual(expect.any(String));
