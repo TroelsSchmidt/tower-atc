@@ -117,3 +117,8 @@ export function renderTakeoffReadback(
 export function renderAnticipatedTakeoffReadback(callsign: string): string {
   return `${callsign}, after reaching the holding point, cleared for takeoff.`;
 }
+
+/** Renders the Readback Phraseology for an accepted landing clearance (ticket #6). */
+export function renderLandingReadback(callsign: string): string {
+  return `${callsign}, cleared to land.`;
+}

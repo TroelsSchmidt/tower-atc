@@ -3,6 +3,7 @@ import {
   renderAnticipatedTakeoffReadback,
   renderContinueReadback,
   renderHoldShortReadback,
+  renderLandingReadback,
   renderLineUpReadback,
   renderTakeoffReadback,
   renderTaxiReadback,
@@ -77,5 +78,13 @@ describe("renderTakeoffReadback / renderAnticipatedTakeoffReadback", () => {
     expect(renderAnticipatedTakeoffReadback("SAS123")).toBe(
       "SAS123, after reaching the holding point, cleared for takeoff.",
     );
+  });
+});
+
+describe("renderLandingReadback", () => {
+  it("renders ICAO-style Readback Phraseology for a landing clearance", () => {
+    const message = renderLandingReadback("NAX456");
+
+    expect(message).toBe("NAX456, cleared to land.");
   });
 });

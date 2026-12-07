@@ -7,18 +7,22 @@
  * rules or ICAO wording.
  *
  * Shorthand grammar (ticket #4 ground movement, extended additively by
- * ticket #5's departure-runway-ops verbs below):
+ * ticket #5's departure-runway-ops verbs and ticket #6's landing verb):
  *
  *   <CALLSIGN> TAXI <DESTINATION_NODE_ID>
  *   <CALLSIGN> HOLD SHORT
  *   <CALLSIGN> CONTINUE
  *   <CALLSIGN> LINEUP
  *   <CALLSIGN> TAKEOFF
+ *   <CALLSIGN> LAND
  *
  * e.g. "SAS123 TAXI STAND_1" or "SAS123 TAXI A2" (a Partial Taxi Clearance
  * stopping short at an intermediate Movement Area Graph node — see
  * GLOSSARY.md "Partial Taxi Clearance"; there is no separate syntax for
- * "partial" vs. "full", only a different destination node id).
+ * "partial" vs. "full", only a different destination node id), or
+ * "NAX456 LAND" (a landing clearance for an Aircraft on final; taxi-in
+ * afterwards reuses the exact same TAXI verb above, there is no separate
+ * taxi-in syntax).
  *
  * "HOLD SHORT" and "CONTINUE" toggle Hold Short / Give Way (GLOSSARY.md),
  * an orthogonal sub-state usable at any point in a departure's taxi, so
@@ -59,6 +63,11 @@ export interface ParsedTakeoffCommand {
   callsign: string;
 }
 
+export interface ParsedLandCommand {
+  kind: "land";
+  callsign: string;
+}
+
 export interface ParseError {
   kind: "parse_error";
   reason: string;
@@ -70,6 +79,7 @@ export type ParsedCommand =
   | ParsedContinueCommand
   | ParsedLineUpCommand
   | ParsedTakeoffCommand
+  | ParsedLandCommand
   | ParseError;
 
 function parseError(reason: string): ParseError {
@@ -97,9 +107,11 @@ export function parseCommand(raw: string): ParsedCommand {
       return parseNoArgCommand("line_up", "LINEUP", callsign, rest);
     case "TAKEOFF":
       return parseNoArgCommand("takeoff", "TAKEOFF", callsign, rest);
+    case "LAND":
+      return parseNoArgCommand("land", "LAND", callsign, rest);
     default:
       return parseError(
-        `Unknown Command Target "${targetToken ?? ""}" for "${callsign}" (expected TAXI, HOLD SHORT, CONTINUE, LINEUP, or TAKEOFF)`,
+        `Unknown Command Target "${targetToken ?? ""}" for "${callsign}" (expected TAXI, HOLD SHORT, CONTINUE, LINEUP, TAKEOFF, or LAND)`,
       );
   }
 }
@@ -129,9 +141,9 @@ function parseHoldShort(callsign: string, rest: string[]): ParsedCommand {
   return { kind: "hold_short", callsign };
 }
 
-/** Parses a Command verb that takes no further argument (CONTINUE, LINEUP, TAKEOFF). */
+/** Parses a Command verb that takes no further argument (CONTINUE, LINEUP, TAKEOFF, LAND). */
 function parseNoArgCommand(
-  kind: "continue" | "line_up" | "takeoff",
+  kind: "continue" | "line_up" | "takeoff" | "land",
   verbLabel: string,
   callsign: string,
   rest: string[],

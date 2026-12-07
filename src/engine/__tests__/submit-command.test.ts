@@ -143,4 +143,46 @@ describe("submitCommand", () => {
     expect(result.message).toContain("line up");
     expect(engineState).toEqual(state);
   });
+
+  it("accepts a landing clearance Command for an Aircraft on final, moving it to landing_roll", () => {
+    const arrivalFlight: Flight = {
+      id: "FLT-002",
+      callsign: "NAX456",
+      airline: "Norwegian Air Shuttle",
+      aircraftType: "B738",
+      direction: "arrival",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "RWY17",
+      destinationNodeId: "STAND_1",
+    };
+    const aircraft: Aircraft = { flightId: "FLT-002", phase: "on_final", nodeId: "RWY17" };
+    const state = stateWith(arrivalFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "NAX456 LAND");
+
+    expect(result.accepted).toBe(true);
+    expect(result.message).toBe("NAX456, cleared to land.");
+    expect(engineState.aircraft[0].phase).toBe("landing_roll");
+  });
+
+  it("rejects a landing clearance Command for an Aircraft not on final, leaving engine state unchanged", () => {
+    const arrivalFlight: Flight = {
+      id: "FLT-002",
+      callsign: "NAX456",
+      airline: "Norwegian Air Shuttle",
+      aircraftType: "B738",
+      direction: "arrival",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "RWY17",
+      destinationNodeId: "STAND_1",
+    };
+    const aircraft: Aircraft = { flightId: "FLT-002", phase: "vacating", nodeId: "HP17" };
+    const state = stateWith(arrivalFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "NAX456 LAND");
+
+    expect(result.accepted).toBe(false);
+    expect(result.message).toContain("final");
+    expect(engineState).toEqual(state);
+  });
 });

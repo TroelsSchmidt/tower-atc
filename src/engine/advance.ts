@@ -4,8 +4,11 @@
  * scheduled time has arrived, and moves Aircraft along their current
  * Clearance's Path (ticket #4), plus (ticket #5) resolves Anticipatory
  * Clearances once their precondition is met, honors Hold Short / Give Way,
- * carries a cleared Aircraft through Takeoff Roll to Airborne, and
- * completes/scores the Flight exactly once it gets there.
+ * carries a cleared Aircraft through Takeoff Roll to Airborne, and (ticket
+ * #6) carries a landed Aircraft through Landing Roll to Vacating. Flight
+ * completion/scoring fires exactly once per Flight, whichever of those two
+ * terminal events — departure reaching Airborne, or arrival parking at its
+ * destination stand — happens.
  *
  * Movement model (ticket #4): since the Movement Area Graph does not model
  * physical edge length, each Path edge takes a fixed
@@ -29,7 +32,15 @@ export const TAXI_EDGE_DURATION_MS = 5_000;
 /** Fixed duration (ms) to traverse one Movement Area Graph edge of a takeoff-roll Clearance's Path. See module doc comment. */
 export const TAKEOFF_ROLL_EDGE_DURATION_MS = 5_000;
 
-/** Placeholder Shift Score increment applied exactly once per newly completed Flight (ticket #5 contract only — the real formula is ticket #8's job). */
+/**
+ * Fixed duration (ms) a landed Aircraft spends in the `landing_roll`
+ * Aircraft Phase before it can vacate the runway (ticket #6). Real rollout
+ * length depends on aircraft type/runway; the spec leaves the exact
+ * timing open, so a single fixed duration stands in for all types.
+ */
+export const LANDING_ROLL_DURATION_MS = 20_000;
+
+/** Placeholder Shift Score increment applied exactly once per newly completed Flight (the real formula is ticket #8's job). */
 const PLACEHOLDER_SCORE_PER_COMPLETED_FLIGHT = 1;
 
 /** Aircraft Phase to adopt once an Aircraft's Clearance completes, based on its kind and the node it stopped at. */
@@ -54,6 +65,52 @@ function phaseAfterClearanceStop(
     return "at_stand";
   }
   return currentPhase;
+}
+
+/**
+ * Finds the Movement Area Graph node a landed Aircraft vacates the runway
+ * onto (ticket #6): the holding point whose one-way edge grants entry onto
+ * this runway end, used in reverse. There is no Path/`findPath` involved —
+ * those one-way edges deliberately don't model a return route (see
+ * `clearance.test.ts`'s "rejects a destination unreachable..." case), so
+ * vacating repositions the Aircraft directly rather than through a
+ * Clearance. Airport-data-driven: works for any Airport whose holding
+ * points are modeled this way, not just ENBR.
+ */
+function findVacateNodeId(graph: MovementAreaGraph, runwayEndNodeId: string): string {
+  for (const edge of graph.allEdges()) {
+    if (!edge.oneWay || edge.to !== runwayEndNodeId) {
+      continue;
+    }
+    const fromNode = graph.getNode(edge.from);
+    if (fromNode?.kind === "holding_point") {
+      return edge.from;
+    }
+  }
+  return runwayEndNodeId;
+}
+
+/** Advances a single Aircraft's `landing_roll` Phase by `deltaMs`, transitioning it to `vacating` once rollout completes. */
+function advanceLandingRoll(
+  aircraft: Aircraft,
+  deltaMs: number,
+  graph: MovementAreaGraph,
+): Aircraft {
+  if (aircraft.phase !== "landing_roll") {
+    return aircraft;
+  }
+
+  const progressMs = (aircraft.landingRollProgressMs ?? 0) + deltaMs;
+  if (progressMs < LANDING_ROLL_DURATION_MS) {
+    return { ...aircraft, landingRollProgressMs: progressMs };
+  }
+
+  return {
+    ...aircraft,
+    phase: "vacating",
+    nodeId: findVacateNodeId(graph, aircraft.nodeId),
+    landingRollProgressMs: undefined,
+  };
 }
 
 /** Advances a single Aircraft's Clearance (taxi, line-up, or takeoff) by `deltaMs`, moving it along its Path and stopping it at the end. */
@@ -155,7 +212,12 @@ function fireAnticipatoryTakeoffClearance(
   };
 }
 
-/** Advances a single Aircraft by `deltaMs`: frozen entirely while Hold Short / Give Way is set, otherwise moved along its Clearance and checked for a newly-fireable Anticipatory Clearance. */
+/**
+ * Advances a single Aircraft by `deltaMs`: frozen entirely while Hold
+ * Short / Give Way is set, otherwise carried through Landing Roll (ticket
+ * #6), moved along its Clearance, and checked for a newly-fireable
+ * Anticipatory Clearance (ticket #5).
+ */
 function advanceAircraft(
   aircraft: Aircraft,
   deltaMs: number,
@@ -164,7 +226,8 @@ function advanceAircraft(
   if (aircraft.holdShort) {
     return aircraft;
   }
-  const moved = advanceClearance(aircraft, deltaMs, graph);
+  const afterLandingRoll = advanceLandingRoll(aircraft, deltaMs, graph);
+  const moved = advanceClearance(afterLandingRoll, deltaMs, graph);
   return fireAnticipatoryTakeoffClearance(moved, graph);
 }
 
@@ -191,40 +254,51 @@ function activateDueFlights(state: EngineState, elapsedMs: number): Aircraft[] {
   return aircraft;
 }
 
+/** Whether `aircraft` has just reached its Flight's terminal event this tick: airborne for a departure (ticket #5), or parked at its destination stand for an arrival (ticket #6). */
+function hasNewlyFinishedFlight(
+  flight: Flight,
+  previous: Aircraft | undefined,
+  next: Aircraft,
+): boolean {
+  if (flight.direction === "departure") {
+    return next.phase === "airborne" && previous?.phase !== "airborne";
+  }
+  return next.phase === "at_stand" && flight.destinationNodeId === next.nodeId;
+}
+
 /**
- * Marks exactly once, as each Aircraft newly reaches `airborne` this tick,
- * its Flight `completed` and bumps Shift Score by the ticket #5 placeholder
- * increment (see module doc comment) — the single-update-on-completion
- * contract; the real scoring formula is ticket #8's job.
+ * Marks Flights complete exactly once (GLOSSARY.md "Flight": scored
+ * exactly once, on completion) and bumps the placeholder Shift Score,
+ * covering both a departure newly reaching `airborne` (ticket #5) and an
+ * arrival newly parked at its destination stand (ticket #6) through the
+ * same single "mark complete once" guard.
  */
-function completeNewlyAirborneFlights(
-  flights: readonly Flight[],
+function completeNewlyFinishedFlights(
+  state: EngineState,
   previousAircraft: readonly Aircraft[],
   nextAircraft: readonly Aircraft[],
-): { flights: Flight[]; scoreDelta: number } {
-  let scoreDelta = 0;
-  const newlyAirborneFlightIds = new Set<string>();
+): Pick<EngineState, "completedFlightIds" | "shiftScore"> {
+  let completedFlightIds = state.completedFlightIds;
+  let shiftScore = state.shiftScore;
 
   for (const next of nextAircraft) {
-    if (next.phase !== "airborne") {
+    if (completedFlightIds.includes(next.flightId)) {
+      continue;
+    }
+    const flight = state.flights.find((f) => f.id === next.flightId);
+    if (!flight) {
       continue;
     }
     const previous = previousAircraft.find((a) => a.flightId === next.flightId);
-    if (previous?.phase === "airborne") {
+    if (!hasNewlyFinishedFlight(flight, previous, next)) {
       continue;
     }
-    newlyAirborneFlightIds.add(next.flightId);
+
+    completedFlightIds = [...completedFlightIds, next.flightId];
+    shiftScore += PLACEHOLDER_SCORE_PER_COMPLETED_FLIGHT;
   }
 
-  const updatedFlights = flights.map((flight) => {
-    if (!newlyAirborneFlightIds.has(flight.id) || flight.completed) {
-      return flight;
-    }
-    scoreDelta += PLACEHOLDER_SCORE_PER_COMPLETED_FLIGHT;
-    return { ...flight, completed: true };
-  });
-
-  return { flights: updatedFlights, scoreDelta };
+  return { completedFlightIds, shiftScore };
 }
 
 /**
@@ -241,11 +315,11 @@ export function advance(state: EngineState, deltaMs: number): EngineState {
   const previousAircraft = activateDueFlights(state, elapsedMs);
   const aircraft = previousAircraft.map((a) => advanceAircraft(a, deltaMs, graph));
 
-  const { flights, scoreDelta } = completeNewlyAirborneFlights(
-    state.flights,
+  const { completedFlightIds, shiftScore } = completeNewlyFinishedFlights(
+    state,
     previousAircraft,
     aircraft,
   );
 
-  return { ...state, elapsedMs, flights, aircraft, score: state.score + scoreDelta };
+  return { ...state, elapsedMs, aircraft, completedFlightIds, shiftScore };
 }

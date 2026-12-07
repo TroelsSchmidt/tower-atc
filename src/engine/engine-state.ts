@@ -71,12 +71,13 @@ export interface Flight {
    */
   startingNodeId: string;
   /**
-   * Set exactly once `advance` detects this Flight reaching its terminal
-   * state (airborne for a departure — ticket #5; parked at its destination
-   * stand for an arrival — ticket #6). Drives the single-update-on-
-   * completion Shift Score contract (GLOSSARY.md "Flight").
+   * Movement Area Graph stand/gate node id this Flight is bound for, once
+   * it lands (ticket #6). Only set for arrivals — departures have no
+   * further destination once airborne. The Flight completes exactly once,
+   * when the Aircraft's taxi-in Clearance parks it here (GLOSSARY.md
+   * "Flight").
    */
-  completed?: boolean;
+  destinationNodeId?: string;
 }
 
 /**
@@ -137,6 +138,13 @@ export interface Aircraft {
   holdShort?: boolean;
   /** An Anticipatory Clearance held pending its precondition (ADR-0003); see `PendingClearance`. */
   pendingClearance?: PendingClearance;
+  /**
+   * Milliseconds accumulated during the `landing_roll` Aircraft Phase
+   * (ticket #6), toward the fixed rollout duration `advance.ts` uses to
+   * transition a landed Aircraft to `vacating`. Undefined outside of
+   * `landing_roll`.
+   */
+  landingRollProgressMs?: number;
 }
 
 /** The result of submitting a Command: accepted with Readback Phraseology, or rejected with a reason. */
@@ -165,10 +173,17 @@ export interface EngineState {
   /** Aircraft that have appeared so far, one per activated Flight. */
   aircraft: readonly Aircraft[];
   /**
-   * The rolling Shift Score (GLOSSARY.md), updated exactly once per newly
-   * completed Flight. Ticket #5 owns only this single-update-on-completion
-   * contract with a placeholder increment; the real scoring formula is
-   * ticket #8's job.
+   * Ids of Flights that have completed (GLOSSARY.md "Flight": scored
+   * exactly once, on completion). This includes both departures
+   * completing on reaching `airborne` (ticket #5) and arrivals completing
+   * by parking at their `destinationNodeId` (ticket #6).
    */
-  score: number;
+  completedFlightIds: readonly string[];
+  /**
+   * Placeholder Shift Score (GLOSSARY.md "Shift Score"): bumped by a fixed
+   * amount exactly once per completed Flight. The real safety/efficiency
+   * formula is a later ticket's job (#8); this only guarantees the
+   * "completed exactly once" contract completed Flights need.
+   */
+  shiftScore: number;
 }

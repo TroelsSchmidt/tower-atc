@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { advance, TAKEOFF_ROLL_EDGE_DURATION_MS, TAXI_EDGE_DURATION_MS } from "../advance";
+import {
+  advance,
+  LANDING_ROLL_DURATION_MS,
+  TAKEOFF_ROLL_EDGE_DURATION_MS,
+  TAXI_EDGE_DURATION_MS,
+} from "../advance";
 import { generateSession } from "../session";
 import { enbr } from "../../airports/enbr";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
@@ -380,16 +385,98 @@ describe("advance", () => {
         taxiProgressMs: 0,
       };
       const base = stateWithFlightAndAircraft(aircraft);
-      const scoreBefore = base.score;
+      const scoreBefore = base.shiftScore;
 
       const afterAirborne = advance(base, TAKEOFF_ROLL_EDGE_DURATION_MS);
-      expect(afterAirborne.flights[0].completed).toBe(true);
-      expect(afterAirborne.score).toBe(scoreBefore + 1);
+      expect(afterAirborne.completedFlightIds).toEqual(["FLT-001"]);
+      expect(afterAirborne.shiftScore).toBe(scoreBefore + 1);
 
       // Further advances must not re-score the already-completed Flight.
       const afterMore = advance(afterAirborne, TAKEOFF_ROLL_EDGE_DURATION_MS * 3);
-      expect(afterMore.score).toBe(afterAirborne.score);
-      expect(afterMore.flights[0].completed).toBe(true);
+      expect(afterMore.shiftScore).toBe(afterAirborne.shiftScore);
+      expect(afterMore.completedFlightIds).toEqual(["FLT-001"]);
+    });
+  });
+
+  describe("landing roll and arrival completion", () => {
+    const arrivalFlight: Flight = {
+      id: "FLT-002",
+      callsign: "NAX456",
+      airline: "Norwegian Air Shuttle",
+      aircraftType: "B738",
+      direction: "arrival",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "RWY17",
+      destinationNodeId: "STAND_1",
+    };
+
+    function stateWithArrival(aircraft: Aircraft): EngineState {
+      const base = stateWithFlights([arrivalFlight]);
+      return { ...base, aircraft: [aircraft] };
+    }
+
+    it("keeps an Aircraft in landing_roll before the rollout duration elapses", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-002",
+        phase: "landing_roll",
+        nodeId: "RWY17",
+        landingRollProgressMs: 0,
+      };
+      const state = advance(stateWithArrival(aircraft), LANDING_ROLL_DURATION_MS - 1);
+
+      expect(state.aircraft[0].phase).toBe("landing_roll");
+    });
+
+    it("transitions landing_roll to vacating once the rollout duration elapses, moving off the runway", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-002",
+        phase: "landing_roll",
+        nodeId: "RWY17",
+        landingRollProgressMs: 0,
+      };
+      const state = advance(stateWithArrival(aircraft), LANDING_ROLL_DURATION_MS);
+
+      const updated = state.aircraft[0];
+      expect(updated.phase).toBe("vacating");
+      expect(updated.nodeId).not.toBe("RWY17");
+      expect(updated.landingRollProgressMs).toBeUndefined();
+    });
+
+    it("completes the arrival Flight exactly once, bumping the Shift Score, once it parks at its destination stand", () => {
+      let aircraft: Aircraft = {
+        flightId: "FLT-002",
+        phase: "landing_roll",
+        nodeId: "RWY17",
+        landingRollProgressMs: 0,
+      };
+      let state = stateWithArrival(aircraft);
+
+      // Land, vacate.
+      state = advance(state, LANDING_ROLL_DURATION_MS);
+      expect(state.completedFlightIds).toEqual([]);
+
+      // Taxi in to the destination stand via the Movement Area Graph.
+      aircraft = state.aircraft[0];
+      const graph = enbr.graph;
+      const path = graph.findPath(aircraft.nodeId, "STAND_1") as string[];
+      aircraft = { ...aircraft, phase: "taxi_in", clearance: { path }, taxiProgressMs: 0 };
+      state = { ...state, aircraft: [aircraft] };
+
+      state = advance(state, TAXI_EDGE_DURATION_MS * path.length);
+
+      const parked = state.aircraft[0];
+      expect(parked.phase).toBe("at_stand");
+      expect(parked.nodeId).toBe("STAND_1");
+      expect(state.completedFlightIds).toEqual(["FLT-002"]);
+      expect(state.shiftScore).toBeGreaterThan(0);
+
+      const scoreAfterParking = state.shiftScore;
+
+      // Further advancing (e.g. an idle Aircraft sitting at the stand) must
+      // not complete the same Flight again.
+      state = advance(state, 60_000);
+      expect(state.completedFlightIds).toEqual(["FLT-002"]);
+      expect(state.shiftScore).toBe(scoreAfterParking);
     });
   });
 });

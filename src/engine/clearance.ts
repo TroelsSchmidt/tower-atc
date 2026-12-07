@@ -10,6 +10,7 @@
 
 import type {
   ParsedHoldShortCommand,
+  ParsedLandCommand,
   ParsedLineUpCommand,
   ParsedTaxiCommand,
 } from "./command-parser";
@@ -278,4 +279,38 @@ export function buildTakeoffClearance(
   return error(
     `${callsign} is ${aircraft.phase.replace(/_/g, " ")} and cannot accept a takeoff clearance`,
   );
+}
+
+export interface BuildLandingClearanceOk {
+  ok: true;
+  flight: Flight;
+  aircraft: Aircraft;
+}
+
+export type BuildLandingClearanceResult = BuildLandingClearanceOk | BuildClearanceError;
+
+/**
+ * Validates a parsed landing-clearance Command against the EU/ICAO
+ * Procedure Ruleset's requirement that only an Aircraft already "on final"
+ * (GLOSSARY.md "Aircraft Phase") may accept one. Unlike a taxi Command,
+ * there is no Movement Area Graph Path to build: `advance.ts` moves the
+ * Aircraft through `landing_roll` once `submitCommand` applies this.
+ */
+export function buildLandingClearance(
+  state: EngineState,
+  command: ParsedLandCommand,
+): BuildLandingClearanceResult {
+  const found = findAircraftByCallsign(state, command.callsign);
+  if (!found) {
+    return error(`No active Aircraft with callsign "${command.callsign}"`);
+  }
+  const { flight, aircraft } = found;
+
+  if (aircraft.phase !== "on_final") {
+    return error(
+      `${command.callsign} is ${aircraft.phase.replace(/_/g, " ")} and cannot accept a landing clearance (must be on final)`,
+    );
+  }
+
+  return { ok: true, flight, aircraft };
 }

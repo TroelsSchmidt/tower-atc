@@ -12,6 +12,7 @@ import { parseCommand } from "./command-parser";
 import {
   buildContinueCommand,
   buildHoldShortCommand,
+  buildLandingClearance,
   buildLineUpClearance,
   buildTakeoffClearance,
   buildTaxiClearance,
@@ -20,6 +21,7 @@ import {
   renderAnticipatedTakeoffReadback,
   renderContinueReadback,
   renderHoldShortReadback,
+  renderLandingReadback,
   renderLineUpReadback,
   renderTakeoffReadback,
   renderTaxiReadback,
@@ -59,6 +61,23 @@ export function submitCommand(
   }
 
   switch (parsed.kind) {
+    case "land": {
+      const built = buildLandingClearance(state, parsed);
+      if (!built.ok) {
+        return rejected(state, built.reason);
+      }
+      const { flight, aircraft } = built;
+      const engineState = withUpdatedAircraft(state, aircraft.flightId, {
+        ...aircraft,
+        phase: "landing_roll",
+        landingRollProgressMs: 0,
+      });
+      return {
+        engineState,
+        result: { accepted: true, message: renderLandingReadback(flight.callsign) },
+      };
+    }
+
     case "taxi": {
       const built = buildTaxiClearance(state, parsed);
       if (!built.ok) {
