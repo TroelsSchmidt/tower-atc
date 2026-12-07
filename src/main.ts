@@ -4,6 +4,7 @@ import { renderMovementAreaGraph } from "./engine/render-movement-area-graph";
 import { renderAircraft } from "./engine/render-aircraft";
 import { advance } from "./engine/advance";
 import { startSession } from "./engine/start-session";
+import { submitCommand } from "./engine/submit-command";
 import {
   TRAFFIC_DENSITY_PRESETS,
   type TrafficDensity,
@@ -42,6 +43,19 @@ if (app) {
       <section id="session-view" class="session-view" hidden>
         <p id="session-status"></p>
         <canvas id="airport-canvas" width="800" height="600"></canvas>
+        <form id="command-form" class="command-form">
+          <label>
+            Command
+            <input
+              id="command-input"
+              type="text"
+              autocomplete="off"
+              placeholder="e.g. SAS123 TAXI HP35"
+            />
+          </label>
+          <button type="submit">Submit</button>
+        </form>
+        <p id="command-feedback" class="command-feedback" role="status"></p>
       </section>
     </main>
   `;
@@ -59,6 +73,11 @@ if (app) {
     "#session-status",
   );
   const canvas = app.querySelector<HTMLCanvasElement>("#airport-canvas");
+  const commandForm = app.querySelector<HTMLFormElement>("#command-form");
+  const commandInput = app.querySelector<HTMLInputElement>("#command-input");
+  const commandFeedback = app.querySelector<HTMLParagraphElement>(
+    "#command-feedback",
+  );
 
   function renderFrame(state: EngineState): void {
     if (!canvas || !statusParagraph) return;
@@ -90,6 +109,25 @@ if (app) {
         requestAnimationFrame(tick);
       }
     }
+
+    commandForm?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const rawInput = commandInput?.value.trim() ?? "";
+      if (!rawInput) return;
+
+      const { engineState, result } = submitCommand(state, rawInput);
+      state = engineState;
+
+      if (commandFeedback) {
+        commandFeedback.textContent = result.message;
+        commandFeedback.classList.toggle("command-feedback--rejected", !result.accepted);
+        commandFeedback.classList.toggle("command-feedback--accepted", result.accepted);
+      }
+      if (result.accepted && commandInput) {
+        commandInput.value = "";
+      }
+      renderFrame(state);
+    });
 
     renderFrame(state);
     requestAnimationFrame(tick);

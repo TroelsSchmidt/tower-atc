@@ -72,15 +72,37 @@ export interface Flight {
   startingNodeId: string;
 }
 
+/**
+ * The authorization currently applied to an Aircraft as the result of a
+ * Command (GLOSSARY.md "Clearance"). For ticket #4's ground-movement scope
+ * this is always a taxi Clearance: a Path through the Movement Area Graph,
+ * starting at the Aircraft's node at acceptance time. The Path may end at
+ * the Aircraft's ultimate destination or short of it (GLOSSARY.md "Partial
+ * Taxi Clearance") — both are this same shape, distinguished only by where
+ * the Path ends, never by a separate flag or code path.
+ */
+export interface Clearance {
+  /** Full sequence of Movement Area Graph node ids, from the Aircraft's node at acceptance time to the Clearance's end. */
+  path: readonly string[];
+}
+
 /** An Aircraft that has appeared in the engine state for its Flight. */
 export interface Aircraft {
   flightId: string;
   phase: AircraftPhase;
   /** Current Movement Area Graph node id (or last-known node, once movement lands). */
   nodeId: string;
+  /** The Aircraft's current Clearance, if any (e.g. an in-progress taxi). */
+  clearance?: Clearance;
+  /**
+   * Milliseconds accumulated toward completing the current edge of
+   * `clearance.path` (see `advance.ts`'s taxi-movement model). Undefined
+   * when there is no in-progress Clearance.
+   */
+  taxiProgressMs?: number;
 }
 
-/** Placeholder for the future `submitCommand` result shape (ticket #4+). */
+/** The result of submitting a Command: accepted with Readback Phraseology, or rejected with a reason. */
 export interface CommandResult {
   accepted: boolean;
   message: string;

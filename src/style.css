@@ -43,3 +43,38 @@ body {
   flex-direction: column;
   gap: 0.25rem;
 }
+
+.command-form {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-top: 1rem;
+}
+
+.command-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.command-form input {
+  font-family: inherit;
+  background: #10181a;
+  color: var(--fg);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+}
+
+.command-feedback {
+  min-height: 1.2em;
+}
+
+.command-feedback--accepted {
+  color: var(--accent);
+}
+
+.command-feedback--rejected {
+  color: #ff6b6b;
+}
