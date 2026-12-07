@@ -1,0 +1,3 @@
+# Model each airport's movement area as a graph, not free-form coordinates or scripted paths
+
+We need to support adding new airports in the future without touching simulation code. We model each Airport's taxiways and runways as a directed graph (nodes = intersections, holding points, stands, gates; edges = taxiway/runway segments with attributes like length and one-way-ness). Aircraft Clearances are Paths through this graph, and the Movement Area Graph is the only thing that changes when a new airport is added. The alternative — free-form coordinate-based movement or hand-scripted per-airport paths — would have been faster to build for one airport, but ties simulation logic to each airport's specifics and doesn't scale to "new airports as data."

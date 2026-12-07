@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0f12;
+  --fg: #c9f7e2;
+  --accent: #35e0a4;
+  font-family: "Roboto Mono", "Consolas", monospace;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.tower-shell {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.tower-shell h1 {
+  color: var(--accent);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
