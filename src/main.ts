@@ -47,6 +47,10 @@ if (app) {
       </section>
       <section id="session-view" class="session-view" hidden>
         <p id="session-status"></p>
+        <p id="shift-score" class="shift-score"></p>
+        <p id="session-ended-banner" class="session-ended-banner" role="status" hidden>
+          End of shift — Session complete.
+        </p>
         <div id="speed-control" class="speed-control" role="group" aria-label="Simulated clock speed">
           ${SPEED_MULTIPLIERS.map(
             (multiplier) =>
@@ -83,9 +87,16 @@ if (app) {
   const statusParagraph = app.querySelector<HTMLParagraphElement>(
     "#session-status",
   );
+  const shiftScoreParagraph =
+    app.querySelector<HTMLParagraphElement>("#shift-score");
+  const sessionEndedBanner = app.querySelector<HTMLParagraphElement>(
+    "#session-ended-banner",
+  );
   const canvas = app.querySelector<HTMLCanvasElement>("#airport-canvas");
   const commandForm = app.querySelector<HTMLFormElement>("#command-form");
   const commandInput = app.querySelector<HTMLInputElement>("#command-input");
+  const submitButton =
+    commandForm?.querySelector<HTMLButtonElement>("button[type=submit]");
   const commandFeedback = app.querySelector<HTMLParagraphElement>(
     "#command-feedback",
   );
@@ -103,6 +114,16 @@ if (app) {
     const elapsedMinutes = Math.floor(state.elapsedMs / 60_000);
     const durationMinutes = Math.floor(state.durationMs / 60_000);
     statusParagraph.textContent = `Elapsed ${elapsedMinutes} / ${durationMinutes} min · ${state.aircraft.length} aircraft active`;
+    if (shiftScoreParagraph) {
+      // Shift Score (GLOSSARY.md) is an unrounded running mean internally
+      // (see advance.ts); round only for display.
+      shiftScoreParagraph.textContent = `Shift Score: ${Math.round(state.shiftScore)}`;
+    }
+    if (sessionEndedBanner) {
+      sessionEndedBanner.hidden = !state.sessionEnded;
+    }
+    if (commandInput) commandInput.disabled = state.sessionEnded;
+    if (submitButton) submitButton.disabled = state.sessionEnded;
   }
 
   function runSessionLoop(initialState: EngineState): void {
@@ -133,7 +154,7 @@ if (app) {
       state = advance(state, deltaMs);
       renderFrame(state);
 
-      if (state.elapsedMs < state.durationMs) {
+      if (!state.sessionEnded) {
         requestAnimationFrame(tick);
       }
     }
@@ -147,6 +168,7 @@ if (app) {
 
     commandForm?.addEventListener("submit", (event) => {
       event.preventDefault();
+      if (state.sessionEnded) return;
       const rawInput = commandInput?.value.trim() ?? "";
       if (!rawInput) return;
 

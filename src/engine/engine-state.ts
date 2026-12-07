@@ -145,6 +145,26 @@ export interface Aircraft {
    * `landing_roll`.
    */
   landingRollProgressMs?: number;
+  /**
+   * Simulated-clock `elapsedMs` at which this Aircraft appeared (ticket
+   * #8): the start point for the Shift Score efficiency component, which
+   * compares a Flight's actual completion time against a baseline (see
+   * `advance.ts`). Set once, by `advance`'s Flight activation, and never
+   * updated again.
+   */
+  activatedAtMs?: number;
+  /**
+   * Count of Commands *accepted* against this Aircraft (ticket #8): the
+   * input to the Shift Score's procedural-smoothness component (see
+   * `advance.ts`). Illegal Commands are already rejected by the engine and
+   * never reach the Aircraft (and a rejected Command must still never
+   * mutate state — see `submit-command.ts`), so this counts accepted
+   * Commands instead: a Flight needing only its essential Commands (e.g.
+   * one taxi + one takeoff clearance) handled more smoothly than one
+   * needing repeated re-routes, extra Hold Short/Continue cycles, etc.
+   * Bumped by `submitCommand` on every accepted Command.
+   */
+  acceptedCommandCount?: number;
 }
 
 /** The result of submitting a Command: accepted with Readback Phraseology, or rejected with a reason. */
@@ -180,10 +200,20 @@ export interface EngineState {
    */
   completedFlightIds: readonly string[];
   /**
-   * Placeholder Shift Score (GLOSSARY.md "Shift Score"): bumped by a fixed
-   * amount exactly once per completed Flight. The real safety/efficiency
-   * formula is a later ticket's job (#8); this only guarantees the
-   * "completed exactly once" contract completed Flights need.
+   * Shift Score (GLOSSARY.md "Shift Score"): a single rolling 0-100-ish
+   * value, the running mean of every completed Flight's per-Flight safety
+   * + efficiency score (see `advance.ts`'s `computeFlightScore` doc
+   * comment for the exact formula). Updated exactly once per Flight, when
+   * `advance` detects it transitioning into its completed state — never
+   * for an in-progress Flight.
    */
   shiftScore: number;
+  /**
+   * Whether the Session has automatically ended (ticket #8): set by
+   * `advance` once simulated `elapsedMs` reaches the configured
+   * `durationMs`, regardless of any still in-progress Flights. Once set,
+   * it never reverts — `elapsedMs` itself is also clamped at `durationMs`,
+   * so simulated time simply stops advancing.
+   */
+  sessionEnded: boolean;
 }

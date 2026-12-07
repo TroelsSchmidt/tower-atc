@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   advance,
+  DEPARTURE_TARGET_DURATION_MS,
   LANDING_ROLL_DURATION_MS,
   TAKEOFF_ROLL_EDGE_DURATION_MS,
   TAXI_EDGE_DURATION_MS,
@@ -43,7 +44,7 @@ describe("advance", () => {
     state = advance(state, 1);
     expect(state.elapsedMs).toBe(10_000);
     expect(state.aircraft).toEqual([
-      { flightId: "FLT-001", phase: "at_stand", nodeId: "STAND_1" },
+      { flightId: "FLT-001", phase: "at_stand", nodeId: "STAND_1", activatedAtMs: 10_000 },
     ]);
   });
 
@@ -80,7 +81,7 @@ describe("advance", () => {
     state = advance(state, 5_000);
 
     expect(state.aircraft).toEqual([
-      { flightId: "FLT-002", phase: "on_final", nodeId: "RWY17" },
+      { flightId: "FLT-002", phase: "on_final", nodeId: "RWY17", activatedAtMs: 5_000 },
     ]);
   });
 
@@ -376,7 +377,7 @@ describe("advance", () => {
       expect(state.aircraft[0].phase).toBe("takeoff_roll");
     });
 
-    it("marks the Flight completed and bumps Shift Score exactly once when it reaches airborne", () => {
+    it("marks the Flight completed and scores the Shift Score exactly once when it reaches airborne", () => {
       const aircraft: Aircraft = {
         flightId: "FLT-001",
         phase: "takeoff_roll",
@@ -385,16 +386,112 @@ describe("advance", () => {
         taxiProgressMs: 0,
       };
       const base = stateWithFlightAndAircraft(aircraft);
-      const scoreBefore = base.shiftScore;
 
+      // Completes in TAKEOFF_ROLL_EDGE_DURATION_MS (well under the
+      // DEPARTURE_TARGET_DURATION_MS baseline) with no accepted Commands
+      // recorded (hand-crafted Aircraft): full efficiency (100) and full
+      // procedural-smoothness (100) scores, averaging to 100 — folded as
+      // the first completed Flight's score directly into the Shift Score.
       const afterAirborne = advance(base, TAKEOFF_ROLL_EDGE_DURATION_MS);
       expect(afterAirborne.completedFlightIds).toEqual(["FLT-001"]);
-      expect(afterAirborne.shiftScore).toBe(scoreBefore + 1);
+      expect(afterAirborne.shiftScore).toBe(100);
 
       // Further advances must not re-score the already-completed Flight.
       const afterMore = advance(afterAirborne, TAKEOFF_ROLL_EDGE_DURATION_MS * 3);
       expect(afterMore.shiftScore).toBe(afterAirborne.shiftScore);
       expect(afterMore.completedFlightIds).toEqual(["FLT-001"]);
+    });
+
+    it("scores a departure's efficiency component below 100 when it takes longer than the target duration", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_out",
+        nodeId: "STAND_1",
+        activatedAtMs: 0,
+      };
+      let state = stateWithFlightAndAircraft(aircraft);
+
+      // Takes exactly twice the DEPARTURE_TARGET_DURATION_MS baseline to
+      // complete: efficiency = 100 * target / actual = 50. No accepted
+      // Commands recorded: full smoothness (100). Per-Flight score =
+      // (50 + 100) / 2 = 75.
+      state = advance(state, DEPARTURE_TARGET_DURATION_MS * 2 - TAKEOFF_ROLL_EDGE_DURATION_MS);
+      state = {
+        ...state,
+        aircraft: [
+          {
+            flightId: "FLT-001",
+            phase: "takeoff_roll",
+            nodeId: "RWY35",
+            clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+            taxiProgressMs: 0,
+            activatedAtMs: 0,
+          },
+        ],
+      };
+      state = advance(state, TAKEOFF_ROLL_EDGE_DURATION_MS);
+
+      expect(state.completedFlightIds).toEqual(["FLT-001"]);
+      expect(state.shiftScore).toBe(75);
+    });
+
+    it("scores a departure's procedural-smoothness component below 100 when it needed extra accepted Commands", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "takeoff_roll",
+        nodeId: "RWY35",
+        clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+        taxiProgressMs: 0,
+        activatedAtMs: 0,
+        // Four accepted Commands against a baseline of two: two extra, at
+        // 10 points each, so smoothness = 100 - 20 = 80.
+        acceptedCommandCount: 4,
+      };
+      const base = stateWithFlightAndAircraft(aircraft);
+
+      // Fast completion: efficiency = 100. Per-Flight score = (100 + 80) / 2 = 90.
+      const state = advance(base, TAKEOFF_ROLL_EDGE_DURATION_MS);
+
+      expect(state.completedFlightIds).toEqual(["FLT-001"]);
+      expect(state.shiftScore).toBe(90);
+    });
+
+    it("folds each newly completed Flight's score into a running mean Shift Score across multiple departures", () => {
+      const first: Aircraft = {
+        flightId: "FLT-001",
+        phase: "takeoff_roll",
+        nodeId: "RWY35",
+        clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+        taxiProgressMs: 0,
+        activatedAtMs: 0,
+      };
+      const base = stateWithFlightAndAircraft(first);
+      const afterFirst = advance(base, TAKEOFF_ROLL_EDGE_DURATION_MS);
+      expect(afterFirst.shiftScore).toBe(100);
+
+      const secondFlight: Flight = { ...departureFlight, id: "FLT-002", callsign: "SAS456" };
+      const completionElapsedMs = afterFirst.elapsedMs + TAKEOFF_ROLL_EDGE_DURATION_MS;
+      const second: Aircraft = {
+        flightId: "FLT-002",
+        phase: "takeoff_roll",
+        nodeId: "RWY35",
+        clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+        taxiProgressMs: 0,
+        // Twice the target duration: efficiency 50, full smoothness 100 ->
+        // per-Flight score 75.
+        activatedAtMs: completionElapsedMs - DEPARTURE_TARGET_DURATION_MS * 2,
+      };
+      const stateWithSecond = {
+        ...afterFirst,
+        flights: [...afterFirst.flights, secondFlight],
+        aircraft: [...afterFirst.aircraft, second],
+      };
+
+      const afterSecond = advance(stateWithSecond, TAKEOFF_ROLL_EDGE_DURATION_MS);
+
+      expect(afterSecond.completedFlightIds).toEqual(["FLT-001", "FLT-002"]);
+      // Running mean of [100, 75] = 87.5.
+      expect(afterSecond.shiftScore).toBe(87.5);
     });
   });
 
@@ -442,12 +539,13 @@ describe("advance", () => {
       expect(updated.landingRollProgressMs).toBeUndefined();
     });
 
-    it("completes the arrival Flight exactly once, bumping the Shift Score, once it parks at its destination stand", () => {
+    it("completes the arrival Flight exactly once, scoring the Shift Score, once it parks at its destination stand", () => {
       let aircraft: Aircraft = {
         flightId: "FLT-002",
         phase: "landing_roll",
         nodeId: "RWY17",
         landingRollProgressMs: 0,
+        activatedAtMs: 0,
       };
       let state = stateWithArrival(aircraft);
 
@@ -469,6 +567,7 @@ describe("advance", () => {
       expect(parked.nodeId).toBe("STAND_1");
       expect(state.completedFlightIds).toEqual(["FLT-002"]);
       expect(state.shiftScore).toBeGreaterThan(0);
+      expect(state.shiftScore).toBeLessThanOrEqual(100);
 
       const scoreAfterParking = state.shiftScore;
 
@@ -477,6 +576,54 @@ describe("advance", () => {
       state = advance(state, 60_000);
       expect(state.completedFlightIds).toEqual(["FLT-002"]);
       expect(state.shiftScore).toBe(scoreAfterParking);
+    });
+  });
+
+  describe("Session end (ticket #8)", () => {
+    it("has not ended before the configured shift duration elapses", () => {
+      const state = advance(stateWithFlights([]), 1);
+
+      expect(state.sessionEnded).toBe(false);
+    });
+
+    it("ends the Session automatically exactly when elapsed simulated time reaches the configured duration", () => {
+      const initial = stateWithFlights([]);
+
+      const beforeEnd = advance(initial, initial.durationMs - 1);
+      expect(beforeEnd.sessionEnded).toBe(false);
+
+      const atEnd = advance(beforeEnd, 1);
+      expect(atEnd.elapsedMs).toBe(initial.durationMs);
+      expect(atEnd.sessionEnded).toBe(true);
+    });
+
+    it("ends the Session regardless of any still in-progress Flights", () => {
+      const inProgressFlight: Flight = {
+        id: "FLT-001",
+        callsign: "SAS123",
+        airline: "Scandinavian Airlines",
+        aircraftType: "A320",
+        direction: "departure",
+        scheduledAppearanceMs: 0,
+        startingNodeId: "STAND_1",
+      };
+      const initial = stateWithFlights([inProgressFlight]);
+
+      const state = advance(initial, initial.durationMs);
+
+      expect(state.sessionEnded).toBe(true);
+      expect(state.completedFlightIds).toEqual([]);
+      expect(state.aircraft[0].phase).toBe("at_stand");
+    });
+
+    it("stays ended, and keeps elapsedMs clamped, across further advance calls", () => {
+      const initial = stateWithFlights([]);
+      const atEnd = advance(initial, initial.durationMs);
+
+      const afterMore = advance(atEnd, 60_000);
+
+      expect(afterMore.sessionEnded).toBe(true);
+      expect(afterMore.elapsedMs).toBe(initial.durationMs);
     });
   });
 });

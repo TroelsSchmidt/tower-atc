@@ -79,6 +79,15 @@ body {
   color: #ff6b6b;
 }
 
+.shift-score {
+  font-weight: bold;
+}
+
+.session-ended-banner {
+  color: #ff6b6b;
+  font-weight: bold;
+}
+
 .speed-control {
   display: flex;
   gap: 0.5rem;
