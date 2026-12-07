@@ -10,6 +10,11 @@ import {
   type TrafficDensity,
 } from "./engine/traffic-density";
 import type { EngineState } from "./engine/engine-state";
+import { SPEED_MULTIPLIERS, scaleDelta } from "./engine/time-scaling";
+import {
+  playClearanceIssuedSound,
+  playCommandRejectedSound,
+} from "./engine/audio-cues";
 
 const DURATION_OPTIONS_MINUTES = [15, 30, 45, 60, 75, 90, 105, 120];
 
@@ -42,6 +47,12 @@ if (app) {
       </section>
       <section id="session-view" class="session-view" hidden>
         <p id="session-status"></p>
+        <div id="speed-control" class="speed-control" role="group" aria-label="Simulated clock speed">
+          ${SPEED_MULTIPLIERS.map(
+            (multiplier) =>
+              `<button type="button" class="speed-button" data-speed="${multiplier}">${multiplier}x</button>`,
+          ).join("")}
+        </div>
         <canvas id="airport-canvas" width="800" height="600"></canvas>
         <form id="command-form" class="command-form">
           <label>
@@ -78,6 +89,9 @@ if (app) {
   const commandFeedback = app.querySelector<HTMLParagraphElement>(
     "#command-feedback",
   );
+  const speedButtons = Array.from(
+    app.querySelectorAll<HTMLButtonElement>(".speed-button"),
+  );
 
   function renderFrame(state: EngineState): void {
     if (!canvas || !statusParagraph) return;
@@ -94,13 +108,27 @@ if (app) {
   function runSessionLoop(initialState: EngineState): void {
     let state = initialState;
     let lastTimestampMs: number | null = null;
+    // Player-selected simulated-clock speed (issue #9). `advance` only ever
+    // receives the already-scaled `deltaMs`; it has no multiplier awareness.
+    let speedMultiplier: number = SPEED_MULTIPLIERS[0];
+
+    function setSpeedMultiplier(multiplier: number): void {
+      speedMultiplier = multiplier;
+      for (const button of speedButtons) {
+        button.classList.toggle(
+          "speed-button--active",
+          Number(button.dataset.speed) === multiplier,
+        );
+      }
+    }
 
     function tick(timestampMs: number): void {
       if (lastTimestampMs === null) {
         lastTimestampMs = timestampMs;
       }
-      const deltaMs = timestampMs - lastTimestampMs;
+      const realDeltaMs = timestampMs - lastTimestampMs;
       lastTimestampMs = timestampMs;
+      const deltaMs = scaleDelta(realDeltaMs, speedMultiplier);
 
       state = advance(state, deltaMs);
       renderFrame(state);
@@ -109,6 +137,13 @@ if (app) {
         requestAnimationFrame(tick);
       }
     }
+
+    for (const button of speedButtons) {
+      button.addEventListener("click", () => {
+        setSpeedMultiplier(Number(button.dataset.speed));
+      });
+    }
+    setSpeedMultiplier(speedMultiplier);
 
     commandForm?.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -123,8 +158,14 @@ if (app) {
         commandFeedback.classList.toggle("command-feedback--rejected", !result.accepted);
         commandFeedback.classList.toggle("command-feedback--accepted", result.accepted);
       }
-      if (result.accepted && commandInput) {
-        commandInput.value = "";
+      // A Command this engine accepts always issues a taxi Clearance (see
+      // `submitCommand`), so "Command accepted" and "Clearance issued" are
+      // the same UI cue for now; a rejected Command gets a distinct cue.
+      if (result.accepted) {
+        playClearanceIssuedSound();
+        if (commandInput) commandInput.value = "";
+      } else {
+        playCommandRejectedSound();
       }
       renderFrame(state);
     });
