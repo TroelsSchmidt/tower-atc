@@ -30,3 +30,16 @@ body {
   border: 1px solid var(--accent);
   border-radius: 4px;
 }
+
+.session-setup {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-end;
+  margin-bottom: 1.5rem;
+}
+
+.session-setup label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}

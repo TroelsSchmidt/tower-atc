@@ -1,6 +1,16 @@
 import "./style.css";
 import { enbr } from "./airports/enbr";
 import { renderMovementAreaGraph } from "./engine/render-movement-area-graph";
+import { renderAircraft } from "./engine/render-aircraft";
+import { advance } from "./engine/advance";
+import { startSession } from "./engine/start-session";
+import {
+  TRAFFIC_DENSITY_PRESETS,
+  type TrafficDensity,
+} from "./engine/traffic-density";
+import type { EngineState } from "./engine/engine-state";
+
+const DURATION_OPTIONS_MINUTES = [15, 30, 45, 60, 75, 90, 105, 120];
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (app) {
@@ -8,11 +18,103 @@ if (app) {
     <main class="tower-shell">
       <h1>Tower ATC</h1>
       <p>${enbr.name} (${enbr.icao}) movement area</p>
-      <canvas id="airport-canvas" width="800" height="600"></canvas>
+      <section id="session-setup" class="session-setup">
+        <label>
+          Shift duration
+          <select id="duration-select">
+            ${DURATION_OPTIONS_MINUTES.map(
+              (minutes) =>
+                `<option value="${minutes}">${minutes} min</option>`,
+            ).join("")}
+          </select>
+        </label>
+        <label>
+          Traffic Density
+          <select id="density-select">
+            ${TRAFFIC_DENSITY_PRESETS.map(
+              (preset) =>
+                `<option value="${preset}">${preset[0].toUpperCase()}${preset.slice(1)}</option>`,
+            ).join("")}
+          </select>
+        </label>
+        <button id="start-session-button" type="button">Start Session</button>
+      </section>
+      <section id="session-view" class="session-view" hidden>
+        <p id="session-status"></p>
+        <canvas id="airport-canvas" width="800" height="600"></canvas>
+      </section>
     </main>
   `;
 
+  const setupSection = app.querySelector<HTMLElement>("#session-setup");
+  const sessionViewSection = app.querySelector<HTMLElement>("#session-view");
+  const durationSelect =
+    app.querySelector<HTMLSelectElement>("#duration-select");
+  const densitySelect =
+    app.querySelector<HTMLSelectElement>("#density-select");
+  const startButton = app.querySelector<HTMLButtonElement>(
+    "#start-session-button",
+  );
+  const statusParagraph = app.querySelector<HTMLParagraphElement>(
+    "#session-status",
+  );
   const canvas = app.querySelector<HTMLCanvasElement>("#airport-canvas");
+
+  function renderFrame(state: EngineState): void {
+    if (!canvas || !statusParagraph) return;
+    renderMovementAreaGraph(canvas, enbr.graph);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      renderAircraft(ctx, enbr.graph, state.aircraft, state.flights);
+    }
+    const elapsedMinutes = Math.floor(state.elapsedMs / 60_000);
+    const durationMinutes = Math.floor(state.durationMs / 60_000);
+    statusParagraph.textContent = `Elapsed ${elapsedMinutes} / ${durationMinutes} min · ${state.aircraft.length} aircraft active`;
+  }
+
+  function runSessionLoop(initialState: EngineState): void {
+    let state = initialState;
+    let lastTimestampMs: number | null = null;
+
+    function tick(timestampMs: number): void {
+      if (lastTimestampMs === null) {
+        lastTimestampMs = timestampMs;
+      }
+      const deltaMs = timestampMs - lastTimestampMs;
+      lastTimestampMs = timestampMs;
+
+      state = advance(state, deltaMs);
+      renderFrame(state);
+
+      if (state.elapsedMs < state.durationMs) {
+        requestAnimationFrame(tick);
+      }
+    }
+
+    renderFrame(state);
+    requestAnimationFrame(tick);
+  }
+
+  // The only player-facing way to start a Session: this click handler calls
+  // `startSession` (which draws its own hidden seed), never `generateSession`
+  // directly.
+  startButton?.addEventListener("click", () => {
+    const durationMinutes = Number(durationSelect?.value ?? 60);
+    const trafficDensity = (densitySelect?.value ??
+      "normal") as TrafficDensity;
+
+    const initialState = startSession({
+      airport: enbr,
+      durationMinutes,
+      trafficDensity,
+    });
+
+    if (setupSection) setupSection.hidden = true;
+    if (sessionViewSection) sessionViewSection.hidden = false;
+
+    runSessionLoop(initialState);
+  });
+
   if (canvas) {
     renderMovementAreaGraph(canvas, enbr.graph);
   }

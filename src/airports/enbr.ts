@@ -15,6 +15,8 @@
  */
 
 import { MovementAreaGraph } from "../engine/movement-area-graph";
+import type { Airport } from "../engine/engine-state";
+import { ENBR_AIRLINES } from "./enbr-traffic-mix";
 
 function buildEnbrGraph(): MovementAreaGraph {
   const graph = new MovementAreaGraph();
@@ -196,8 +198,9 @@ function buildEnbrGraph(): MovementAreaGraph {
   return graph;
 }
 
-export const enbr = {
+export const enbr: Airport = {
   icao: "ENBR",
   name: "Bergen Flesland",
   graph: buildEnbrGraph(),
+  airlines: ENBR_AIRLINES,
 };
