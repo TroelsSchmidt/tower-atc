@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { renderTaxiReadback } from "../phraseology";
+import {
+  renderAnticipatedTakeoffReadback,
+  renderContinueReadback,
+  renderHoldShortReadback,
+  renderLineUpReadback,
+  renderTakeoffReadback,
+  renderTaxiReadback,
+} from "../phraseology";
 import { enbr } from "../../airports/enbr";
 import type { Clearance } from "../engine-state";
 
@@ -34,5 +41,41 @@ describe("renderTaxiReadback", () => {
     const message = renderTaxiReadback("SAS123", enbr.graph, clearance);
 
     expect(message).toBe("SAS123, taxi to stand Stand 1.");
+  });
+});
+
+describe("renderHoldShortReadback / renderContinueReadback", () => {
+  it("renders a HOLD SHORT readback", () => {
+    expect(renderHoldShortReadback("SAS123")).toBe("SAS123, hold short.");
+  });
+
+  it("renders a CONTINUE readback", () => {
+    expect(renderContinueReadback("SAS123")).toBe("SAS123, continue taxi.");
+  });
+});
+
+describe("renderLineUpReadback", () => {
+  it("renders a line-up readback naming the runway reached", () => {
+    const clearance: Clearance = { kind: "line_up", path: ["HP35", "RWY35"] };
+
+    const message = renderLineUpReadback("SAS123", enbr.graph, clearance);
+
+    expect(message).toBe("SAS123, line up runway 35.");
+  });
+});
+
+describe("renderTakeoffReadback / renderAnticipatedTakeoffReadback", () => {
+  it("renders an immediate takeoff readback naming the departure runway", () => {
+    const clearance: Clearance = { kind: "takeoff", path: ["RWY35", "RWY17"] };
+
+    const message = renderTakeoffReadback("SAS123", enbr.graph, clearance);
+
+    expect(message).toBe("SAS123, cleared for takeoff runway 35.");
+  });
+
+  it("renders an Anticipatory takeoff readback without naming a runway yet", () => {
+    expect(renderAnticipatedTakeoffReadback("SAS123")).toBe(
+      "SAS123, after reaching the holding point, cleared for takeoff.",
+    );
   });
 });

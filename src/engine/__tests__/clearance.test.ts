@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildTaxiClearance } from "../clearance";
+import {
+  buildContinueCommand,
+  buildHoldShortCommand,
+  buildLineUpClearance,
+  buildTakeoffClearance,
+  buildTaxiClearance,
+} from "../clearance";
 import { generateSession } from "../session";
 import { enbr } from "../../airports/enbr";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
@@ -124,5 +130,114 @@ describe("buildTaxiClearance", () => {
     });
 
     expect(built.ok).toBe(false);
+  });
+});
+
+describe("buildHoldShortCommand / buildContinueCommand", () => {
+  it("accepts HOLD SHORT for an Aircraft mid-taxi", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "B1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildHoldShortCommand(state, { kind: "hold_short", callsign: "SAS123" });
+
+    expect(built.ok).toBe(true);
+  });
+
+  it("rejects HOLD SHORT for an unknown callsign", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "B1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildHoldShortCommand(state, { kind: "hold_short", callsign: "NAX999" });
+
+    expect(built.ok).toBe(false);
+  });
+
+  it("rejects CONTINUE when the Aircraft is not currently held short", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "B1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildContinueCommand(state, "SAS123");
+
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.reason).toContain("not currently held short");
+    }
+  });
+
+  it("accepts CONTINUE when the Aircraft is currently held short", () => {
+    const aircraft: Aircraft = {
+      flightId: "FLT-001",
+      phase: "taxi_out",
+      nodeId: "B1",
+      holdShort: true,
+    };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildContinueCommand(state, "SAS123");
+
+    expect(built.ok).toBe(true);
+  });
+});
+
+describe("buildLineUpClearance", () => {
+  it("builds a line-up Clearance from the holding point to its connected runway end", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "holding_short", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildLineUpClearance(state, { kind: "line_up", callsign: "SAS123" });
+
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.clearance.path).toEqual(["HP35", "RWY35"]);
+    }
+  });
+
+  it("rejects line-up for an Aircraft that has not yet reached a holding point", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "A1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildLineUpClearance(state, { kind: "line_up", callsign: "SAS123" });
+
+    expect(built.ok).toBe(false);
+  });
+});
+
+describe("buildTakeoffClearance", () => {
+  it("builds an immediate takeoff Clearance for an Aircraft already lined up", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "lined_up", nodeId: "RWY35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildTakeoffClearance(state, "SAS123");
+
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.anticipatory).toBe(false);
+      expect(built.clearance?.path).toEqual(["RWY35", "RWY17"]);
+    }
+  });
+
+  it("accepts a takeoff clearance issued while still taxiing as Anticipatory (ADR-0003), without a Clearance to apply now", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "A1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildTakeoffClearance(state, "SAS123");
+
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.anticipatory).toBe(true);
+      expect(built.clearance).toBeUndefined();
+    }
+  });
+
+  it("rejects a takeoff clearance for an Aircraft holding short that has not lined up (EU/ICAO Procedure Ruleset)", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "holding_short", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildTakeoffClearance(state, "SAS123");
+
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.reason).toContain("line up");
+    }
   });
 });

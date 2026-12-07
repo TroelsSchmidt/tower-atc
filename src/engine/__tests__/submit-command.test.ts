@@ -70,4 +70,77 @@ describe("submitCommand", () => {
     expect(result.accepted).toBe(false);
     expect(engineState).toEqual(state);
   });
+
+  it("accepts a HOLD SHORT Command, setting the Hold Short / Give Way sub-state", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "B1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 HOLD SHORT");
+
+    expect(result.accepted).toBe(true);
+    expect(result.message).toBe("SAS123, hold short.");
+    expect(engineState.aircraft[0].holdShort).toBe(true);
+    expect(engineState.aircraft[0].phase).toBe("taxi_out");
+  });
+
+  it("accepts a CONTINUE Command, releasing Hold Short / Give Way", () => {
+    const aircraft: Aircraft = {
+      flightId: "FLT-001",
+      phase: "taxi_out",
+      nodeId: "B1",
+      holdShort: true,
+    };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 CONTINUE");
+
+    expect(result.accepted).toBe(true);
+    expect(engineState.aircraft[0].holdShort).toBe(false);
+  });
+
+  it("accepts a LINEUP Command, moving the Aircraft onto the runway and setting phase lined_up", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "holding_short", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 LINEUP");
+
+    expect(result.accepted).toBe(true);
+    expect(result.message).toBe("SAS123, line up runway 35.");
+    expect(engineState.aircraft[0].phase).toBe("lined_up");
+    expect(engineState.aircraft[0].nodeId).toBe("RWY35");
+  });
+
+  it("accepts a TAKEOFF Command when already lined up, applying the Clearance and entering takeoff_roll", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "lined_up", nodeId: "RWY35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 TAKEOFF");
+
+    expect(result.accepted).toBe(true);
+    expect(result.message).toBe("SAS123, cleared for takeoff runway 35.");
+    expect(engineState.aircraft[0].phase).toBe("takeoff_roll");
+    expect(engineState.aircraft[0].clearance?.path).toEqual(["RWY35", "RWY17"]);
+  });
+
+  it("accepts a TAKEOFF Command issued while still taxiing as an Anticipatory Clearance, without moving the Aircraft yet", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "A1" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 TAKEOFF");
+
+    expect(result.accepted).toBe(true);
+    expect(engineState.aircraft[0].phase).toBe("taxi_out");
+    expect(engineState.aircraft[0].pendingClearance).toEqual({ kind: "takeoff" });
+  });
+
+  it("rejects a TAKEOFF Command for an Aircraft holding short that has not lined up", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "holding_short", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 TAKEOFF");
+
+    expect(result.accepted).toBe(false);
+    expect(result.message).toContain("line up");
+    expect(engineState).toEqual(state);
+  });
 });

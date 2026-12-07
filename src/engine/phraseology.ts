@@ -74,3 +74,46 @@ export function renderTaxiReadback(
     ? `${callsign}, taxi to ${destination} via ${route}.`
     : `${callsign}, taxi to ${destination}.`;
 }
+
+/** Renders the Readback Phraseology for an accepted HOLD SHORT Command. */
+export function renderHoldShortReadback(callsign: string): string {
+  return `${callsign}, hold short.`;
+}
+
+/** Renders the Readback Phraseology for an accepted CONTINUE Command (releasing Hold Short / Give Way). */
+export function renderContinueReadback(callsign: string): string {
+  return `${callsign}, continue taxi.`;
+}
+
+/** Renders the Readback Phraseology for an accepted line-up Clearance. */
+export function renderLineUpReadback(
+  callsign: string,
+  graph: MovementAreaGraph,
+  clearance: Clearance,
+): string {
+  const runwayId = clearance.path.at(-1) as string;
+  const runwayNode = graph.getNode(runwayId);
+  const runway = runwayNode?.label ?? runwayId;
+  return `${callsign}, line up runway ${runway}.`;
+}
+
+/** Renders the Readback Phraseology for an immediate takeoff Clearance (Aircraft already lined up). */
+export function renderTakeoffReadback(
+  callsign: string,
+  graph: MovementAreaGraph,
+  clearance: Clearance,
+): string {
+  const runwayId = clearance.path[0];
+  const runwayNode = graph.getNode(runwayId);
+  const runway = runwayNode?.label ?? runwayId;
+  return `${callsign}, cleared for takeoff runway ${runway}.`;
+}
+
+/**
+ * Renders the Readback Phraseology for an Anticipatory takeoff Clearance
+ * (ADR-0003): issued while the Aircraft is still taxiing, before its
+ * eventual runway holding point (and so its runway) is fixed.
+ */
+export function renderAnticipatedTakeoffReadback(callsign: string): string {
+  return `${callsign}, after reaching the holding point, cleared for takeoff.`;
+}

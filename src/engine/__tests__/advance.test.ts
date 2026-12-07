@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, TAXI_EDGE_DURATION_MS } from "../advance";
+import { advance, TAKEOFF_ROLL_EDGE_DURATION_MS, TAXI_EDGE_DURATION_MS } from "../advance";
 import { generateSession } from "../session";
 import { enbr } from "../../airports/enbr";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
@@ -224,6 +224,172 @@ describe("advance", () => {
       const state = advance(stateWithAircraft(aircraft), 60_000);
 
       expect(state.aircraft[0]).toEqual(aircraft);
+    });
+  });
+
+  const departureFlight: Flight = {
+    id: "FLT-001",
+    callsign: "SAS123",
+    airline: "Scandinavian Airlines",
+    aircraftType: "A320",
+    direction: "departure",
+    scheduledAppearanceMs: 0,
+    startingNodeId: "STAND_1",
+  };
+
+  function stateWithFlightAndAircraft(aircraft: Aircraft): EngineState {
+    const base = stateWithFlights([departureFlight]);
+    return { ...base, aircraft: [aircraft] };
+  }
+
+  describe("Hold Short / Give Way", () => {
+    it("does not move a held-short Aircraft along its taxi Clearance", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_out",
+        nodeId: "STAND_1",
+        clearance: { path: ["STAND_1", "B1", "A2", "A1", "HP35"] },
+        taxiProgressMs: 0,
+        holdShort: true,
+      };
+      const state = advance(stateWithFlightAndAircraft(aircraft), TAXI_EDGE_DURATION_MS * 4);
+
+      expect(state.aircraft[0]).toEqual(aircraft);
+    });
+
+    it("resumes movement once Hold Short / Give Way is released", () => {
+      const held: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_out",
+        nodeId: "STAND_1",
+        clearance: { path: ["STAND_1", "B1", "A2", "A1", "HP35"] },
+        taxiProgressMs: 0,
+        holdShort: true,
+      };
+      const afterHeld = advance(stateWithFlightAndAircraft(held), TAXI_EDGE_DURATION_MS);
+      expect(afterHeld.aircraft[0].nodeId).toBe("STAND_1");
+
+      const released: Aircraft = { ...afterHeld.aircraft[0], holdShort: false };
+      const afterReleased = advance({ ...afterHeld, aircraft: [released] }, TAXI_EDGE_DURATION_MS);
+
+      expect(afterReleased.aircraft[0].nodeId).toBe("B1");
+    });
+
+    it("does not fire a pending Anticipatory Clearance while held short at the holding point", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "holding_short",
+        nodeId: "HP35",
+        pendingClearance: { kind: "takeoff" },
+        holdShort: true,
+      };
+      const state = advance(stateWithFlightAndAircraft(aircraft), TAKEOFF_ROLL_EDGE_DURATION_MS);
+
+      expect(state.aircraft[0].phase).toBe("holding_short");
+      expect(state.aircraft[0].pendingClearance).toEqual({ kind: "takeoff" });
+    });
+  });
+
+  describe("Anticipatory takeoff Clearance (ADR-0003)", () => {
+    it("does not fire a pending takeoff Clearance before the Aircraft reaches the runway holding point", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_out",
+        nodeId: "A1",
+        clearance: { path: ["A1", "HP35"] },
+        taxiProgressMs: 0,
+        pendingClearance: { kind: "takeoff" },
+      };
+      const state = advance(stateWithFlightAndAircraft(aircraft), TAXI_EDGE_DURATION_MS - 1);
+
+      expect(state.aircraft[0].phase).toBe("taxi_out");
+      expect(state.aircraft[0].pendingClearance).toEqual({ kind: "takeoff" });
+      expect(state.aircraft[0].clearance).toBeDefined();
+    });
+
+    it("fires the pending takeoff Clearance exactly when the Aircraft reaches the runway holding point, skipping straight to takeoff_roll", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_out",
+        nodeId: "A1",
+        clearance: { path: ["A1", "HP35"] },
+        taxiProgressMs: 0,
+        pendingClearance: { kind: "takeoff" },
+      };
+      const state = advance(stateWithFlightAndAircraft(aircraft), TAXI_EDGE_DURATION_MS);
+
+      const updated = state.aircraft[0];
+      expect(updated.nodeId).toBe("HP35");
+      expect(updated.phase).toBe("takeoff_roll");
+      expect(updated.pendingClearance).toBeUndefined();
+      expect(updated.clearance?.path).toEqual(["HP35", "RWY35", "RWY17"]);
+    });
+
+    it("leaves a pending takeoff Clearance untouched for an Aircraft not yet at a holding point", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "at_stand",
+        nodeId: "STAND_1",
+        pendingClearance: { kind: "takeoff" },
+      };
+      const state = advance(stateWithFlightAndAircraft(aircraft), 60_000);
+
+      expect(state.aircraft[0].pendingClearance).toEqual({ kind: "takeoff" });
+    });
+  });
+
+  describe("takeoff roll and Flight completion", () => {
+    it("transitions a cleared Aircraft from takeoff_roll to airborne on reaching the far runway end", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "takeoff_roll",
+        nodeId: "RWY35",
+        clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+        taxiProgressMs: 0,
+      };
+      const state = advance(stateWithFlightAndAircraft(aircraft), TAKEOFF_ROLL_EDGE_DURATION_MS);
+
+      const updated = state.aircraft[0];
+      expect(updated.phase).toBe("airborne");
+      expect(updated.nodeId).toBe("RWY17");
+      expect(updated.clearance).toBeUndefined();
+    });
+
+    it("does not transition to airborne before the takeoff roll completes", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "takeoff_roll",
+        nodeId: "RWY35",
+        clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+        taxiProgressMs: 0,
+      };
+      const state = advance(
+        stateWithFlightAndAircraft(aircraft),
+        TAKEOFF_ROLL_EDGE_DURATION_MS - 1,
+      );
+
+      expect(state.aircraft[0].phase).toBe("takeoff_roll");
+    });
+
+    it("marks the Flight completed and bumps Shift Score exactly once when it reaches airborne", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "takeoff_roll",
+        nodeId: "RWY35",
+        clearance: { kind: "takeoff", path: ["RWY35", "RWY17"] },
+        taxiProgressMs: 0,
+      };
+      const base = stateWithFlightAndAircraft(aircraft);
+      const scoreBefore = base.score;
+
+      const afterAirborne = advance(base, TAKEOFF_ROLL_EDGE_DURATION_MS);
+      expect(afterAirborne.flights[0].completed).toBe(true);
+      expect(afterAirborne.score).toBe(scoreBefore + 1);
+
+      // Further advances must not re-score the already-completed Flight.
+      const afterMore = advance(afterAirborne, TAKEOFF_ROLL_EDGE_DURATION_MS * 3);
+      expect(afterMore.score).toBe(afterAirborne.score);
+      expect(afterMore.flights[0].completed).toBe(true);
     });
   });
 });

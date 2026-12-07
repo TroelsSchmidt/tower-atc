@@ -51,4 +51,39 @@ describe("parseCommand", () => {
     const parsed = parseCommand("SAS123 TAXI STAND_1 EXTRA");
     expect(parsed.kind).toBe("parse_error");
   });
+
+  it("parses a HOLD SHORT Command into a callsign", () => {
+    const parsed = parseCommand("sas123 hold short");
+    expect(parsed).toEqual({ kind: "hold_short", callsign: "SAS123" });
+  });
+
+  it("rejects a HOLD Command missing the SHORT keyword", () => {
+    const parsed = parseCommand("SAS123 HOLD");
+    expect(parsed.kind).toBe("parse_error");
+  });
+
+  it("parses a CONTINUE Command releasing Hold Short / Give Way", () => {
+    const parsed = parseCommand("sas123 continue");
+    expect(parsed).toEqual({ kind: "continue", callsign: "SAS123" });
+  });
+
+  it("parses a LINEUP Command into a callsign", () => {
+    const parsed = parseCommand("sas123 lineup");
+    expect(parsed).toEqual({ kind: "line_up", callsign: "SAS123" });
+  });
+
+  it("parses a TAKEOFF Command into a callsign", () => {
+    const parsed = parseCommand("sas123 takeoff");
+    expect(parsed).toEqual({ kind: "takeoff", callsign: "SAS123" });
+  });
+
+  it("rejects a LINEUP Command with unexpected extra tokens", () => {
+    const parsed = parseCommand("SAS123 LINEUP RWY35");
+    expect(parsed.kind).toBe("parse_error");
+  });
+
+  it("rejects a TAKEOFF Command with unexpected extra tokens", () => {
+    const parsed = parseCommand("SAS123 TAKEOFF NOW");
+    expect(parsed.kind).toBe("parse_error");
+  });
 });

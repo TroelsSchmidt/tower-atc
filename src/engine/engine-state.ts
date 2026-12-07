@@ -70,20 +70,48 @@ export interface Flight {
    * for an arrival. Full final-approach modeling is out of scope here.
    */
   startingNodeId: string;
+  /**
+   * Set exactly once `advance` detects this Flight reaching its terminal
+   * state (airborne for a departure — ticket #5; parked at its destination
+   * stand for an arrival — ticket #6). Drives the single-update-on-
+   * completion Shift Score contract (GLOSSARY.md "Flight").
+   */
+  completed?: boolean;
 }
 
 /**
+ * The kind of authorization a Clearance grants (GLOSSARY.md "Clearance").
+ * Defaults to `"taxi"` when omitted, so ticket #4's existing taxi Clearance
+ * literals (`{ path: [...] }`) remain valid without being touched.
+ */
+export type ClearanceKind = "taxi" | "line_up" | "takeoff";
+
+/**
  * The authorization currently applied to an Aircraft as the result of a
- * Command (GLOSSARY.md "Clearance"). For ticket #4's ground-movement scope
- * this is always a taxi Clearance: a Path through the Movement Area Graph,
- * starting at the Aircraft's node at acceptance time. The Path may end at
- * the Aircraft's ultimate destination or short of it (GLOSSARY.md "Partial
- * Taxi Clearance") — both are this same shape, distinguished only by where
- * the Path ends, never by a separate flag or code path.
+ * Command (GLOSSARY.md "Clearance"): a Path through the Movement Area
+ * Graph, starting at the Aircraft's node at acceptance time. For ground
+ * movement (`kind: "taxi"`, ticket #4) the Path may end at the Aircraft's
+ * ultimate destination or short of it (GLOSSARY.md "Partial Taxi
+ * Clearance") — both are this same shape, distinguished only by where the
+ * Path ends. `"line_up"` and `"takeoff"` (ticket #5) reuse the same
+ * node-by-node movement model for the runway-access maneuvers.
  */
 export interface Clearance {
+  kind?: ClearanceKind;
   /** Full sequence of Movement Area Graph node ids, from the Aircraft's node at acceptance time to the Clearance's end. */
   path: readonly string[];
+}
+
+/**
+ * A Clearance accepted ahead of its precondition (ADR-0003
+ * "Anticipatory Clearances"): held on the Aircraft rather than applied
+ * immediately, and auto-fired by `advance` once its precondition is met.
+ * Ticket #5 only produces the "takeoff while still taxiing" case; the
+ * precondition is "reaches the runway holding point", recognized by the
+ * Aircraft Phase becoming `holding_short` (see `advance.ts`).
+ */
+export interface PendingClearance {
+  kind: "takeoff";
 }
 
 /** An Aircraft that has appeared in the engine state for its Flight. */
@@ -92,7 +120,7 @@ export interface Aircraft {
   phase: AircraftPhase;
   /** Current Movement Area Graph node id (or last-known node, once movement lands). */
   nodeId: string;
-  /** The Aircraft's current Clearance, if any (e.g. an in-progress taxi). */
+  /** The Aircraft's current Clearance, if any (e.g. an in-progress taxi or takeoff roll). */
   clearance?: Clearance;
   /**
    * Milliseconds accumulated toward completing the current edge of
@@ -100,6 +128,15 @@ export interface Aircraft {
    * when there is no in-progress Clearance.
    */
   taxiProgressMs?: number;
+  /**
+   * Hold Short / Give Way (GLOSSARY.md): an orthogonal sub-state,
+   * independent of `phase`, settable/releasable via Command at any point
+   * in a departure's taxi. While `true`, `advance` must not move this
+   * Aircraft or fire any pending Clearance for it.
+   */
+  holdShort?: boolean;
+  /** An Anticipatory Clearance held pending its precondition (ADR-0003); see `PendingClearance`. */
+  pendingClearance?: PendingClearance;
 }
 
 /** The result of submitting a Command: accepted with Readback Phraseology, or rejected with a reason. */
@@ -127,4 +164,11 @@ export interface EngineState {
   flights: readonly Flight[];
   /** Aircraft that have appeared so far, one per activated Flight. */
   aircraft: readonly Aircraft[];
+  /**
+   * The rolling Shift Score (GLOSSARY.md), updated exactly once per newly
+   * completed Flight. Ticket #5 owns only this single-update-on-completion
+   * contract with a placeholder increment; the real scoring formula is
+   * ticket #8's job.
+   */
+  score: number;
 }

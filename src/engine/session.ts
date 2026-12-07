@@ -100,5 +100,6 @@ export function generateSession(
     elapsedMs: 0,
     flights,
     aircraft: [],
+    score: 0,
   };
 }
