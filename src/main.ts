@@ -5,6 +5,7 @@ import { renderAircraft } from "./engine/render-aircraft";
 import { advance } from "./engine/advance";
 import { startSession } from "./engine/start-session";
 import { submitCommand } from "./engine/submit-command";
+import { suggestCommands } from "./engine/command-suggestions";
 import {
   TRAFFIC_DENSITY_PRESETS,
   type TrafficDensity,
@@ -54,6 +55,18 @@ if (app) {
           ).join("")}
         </div>
         <canvas id="airport-canvas" width="800" height="600"></canvas>
+        <label class="aircraft-select-label">
+          Aircraft
+          <select id="aircraft-select">
+            <option value="">(select an Aircraft)</option>
+          </select>
+        </label>
+        <div
+          id="command-suggestions"
+          class="command-suggestions"
+          role="group"
+          aria-label="Suggested Commands for the selected Aircraft"
+        ></div>
         <form id="command-form" class="command-form">
           <label>
             Command
@@ -89,6 +102,12 @@ if (app) {
   const commandFeedback = app.querySelector<HTMLParagraphElement>(
     "#command-feedback",
   );
+  const aircraftSelect = app.querySelector<HTMLSelectElement>(
+    "#aircraft-select",
+  );
+  const commandSuggestions = app.querySelector<HTMLDivElement>(
+    "#command-suggestions",
+  );
   const speedButtons = Array.from(
     app.querySelectorAll<HTMLButtonElement>(".speed-button"),
   );
@@ -111,6 +130,10 @@ if (app) {
     // Player-selected simulated-clock speed (issue #9). `advance` only ever
     // receives the already-scaled `deltaMs`; it has no multiplier awareness.
     let speedMultiplier: number = SPEED_MULTIPLIERS[0];
+    // Player-focused Aircraft (ticket #7), tracked by Flight id: the
+    // Command suggestions below the canvas always reflect this Aircraft's
+    // current Aircraft Phase / Hold Short sub-state.
+    let selectedFlightId = "";
 
     function setSpeedMultiplier(multiplier: number): void {
       speedMultiplier = multiplier;
@@ -120,6 +143,47 @@ if (app) {
           Number(button.dataset.speed) === multiplier,
         );
       }
+    }
+
+    /** Rebuilds the Aircraft selector's options from `state`, preserving the current selection when it is still active. */
+    function renderAircraftOptions(engineState: EngineState): void {
+      if (!aircraftSelect) return;
+      const flightById = new Map(engineState.flights.map((f) => [f.id, f]));
+      const options = engineState.aircraft
+        .filter((unit) => !engineState.completedFlightIds.includes(unit.flightId))
+        .map((unit) => {
+          const flight = flightById.get(unit.flightId);
+          const callsign = flight?.callsign ?? unit.flightId;
+          return `<option value="${unit.flightId}">${callsign} · ${unit.phase.replace(/_/g, " ")}</option>`;
+        })
+        .join("");
+      aircraftSelect.innerHTML = `<option value="">(select an Aircraft)</option>${options}`;
+      aircraftSelect.value = selectedFlightId;
+      if (aircraftSelect.value !== selectedFlightId) {
+        // The previously selected Aircraft is no longer active (e.g. its
+        // Flight completed): fall back to no selection.
+        selectedFlightId = "";
+      }
+    }
+
+    /** Renders clickable Command suggestion buttons for the currently selected Aircraft (ticket #7). */
+    function renderSuggestionButtons(engineState: EngineState): void {
+      if (!commandSuggestions) return;
+      if (!selectedFlightId) {
+        commandSuggestions.innerHTML = "";
+        return;
+      }
+      const flight = engineState.flights.find((f) => f.id === selectedFlightId);
+      const callsign = flight?.callsign ?? "";
+      const suggestions = suggestCommands(engineState, selectedFlightId);
+      commandSuggestions.innerHTML = suggestions
+        .map((suggestion) => {
+          // TAXI always needs a destination node id the player still has
+          // to supply, so it only prefills the callsign + verb.
+          const prefill = suggestion.commandText ?? `${callsign} TAXI `;
+          return `<button type="button" class="suggestion-button" data-prefill="${prefill}">${suggestion.label}</button>`;
+        })
+        .join("");
     }
 
     function tick(timestampMs: number): void {
@@ -132,6 +196,8 @@ if (app) {
 
       state = advance(state, deltaMs);
       renderFrame(state);
+      renderAircraftOptions(state);
+      renderSuggestionButtons(state);
 
       if (state.elapsedMs < state.durationMs) {
         requestAnimationFrame(tick);
@@ -144,6 +210,23 @@ if (app) {
       });
     }
     setSpeedMultiplier(speedMultiplier);
+
+    aircraftSelect?.addEventListener("change", () => {
+      selectedFlightId = aircraftSelect.value;
+      renderSuggestionButtons(state);
+    });
+
+    commandSuggestions?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement)) return;
+      const prefill = target.dataset.prefill ?? "";
+      if (!commandInput) return;
+      commandInput.value = prefill;
+      commandInput.focus();
+      // Place the caret at the end so a TAXI prefill is ready for the
+      // player to type the destination node id straight away.
+      commandInput.setSelectionRange(prefill.length, prefill.length);
+    });
 
     commandForm?.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -168,9 +251,13 @@ if (app) {
         playCommandRejectedSound();
       }
       renderFrame(state);
+      renderAircraftOptions(state);
+      renderSuggestionButtons(state);
     });
 
     renderFrame(state);
+    renderAircraftOptions(state);
+    renderSuggestionButtons(state);
     requestAnimationFrame(tick);
   }
 

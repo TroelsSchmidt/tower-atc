@@ -23,7 +23,7 @@ import type { Aircraft, Clearance, EngineState, Flight } from "./engine-state";
  * short re-routes the Aircraft (e.g. to extend or redirect a Partial Taxi
  * Clearance) rather than requiring a separate "amend" Command.
  */
-const TAXI_ELIGIBLE_PHASES = new Set([
+export const TAXI_ELIGIBLE_PHASES = new Set([
   "at_stand",
   "taxi_out",
   "holding_short",
