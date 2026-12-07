@@ -2,7 +2,9 @@ node_modules
 dist
 dist-ssr
 *.local
+*.tsbuildinfo
 
 .vscode/*
 !.vscode/extensions.json
 .DS_Store
+.impeccable/
