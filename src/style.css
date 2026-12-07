@@ -78,3 +78,13 @@ body {
 .command-feedback--rejected {
   color: #ff6b6b;
 }
+
+.speed-control {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.speed-button--active {
+  color: var(--accent);
+  font-weight: bold;
+}
