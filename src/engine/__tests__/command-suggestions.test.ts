@@ -59,13 +59,6 @@ describe("suggestCommands", () => {
     expect(kinds(state, "FLT-001")).toEqual(["continue", "taxi"]);
   });
 
-  it("suggests only HOLD SHORT during pushback (not eligible for TAXI)", () => {
-    const aircraft: Aircraft = { flightId: "FLT-001", phase: "pushback", nodeId: "STAND_1" };
-    const state = stateWith(departureFlight, aircraft);
-
-    expect(kinds(state, "FLT-001")).toEqual(["hold_short"]);
-  });
-
   it("suggests TAXI, HOLD SHORT and an Anticipatory TAKEOFF while taxiing out", () => {
     const aircraft: Aircraft = { flightId: "FLT-001", phase: "taxi_out", nodeId: "B1" };
     const state = stateWith(departureFlight, aircraft);

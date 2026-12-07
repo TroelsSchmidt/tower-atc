@@ -44,7 +44,6 @@ export type FlightDirection = "departure" | "arrival";
  */
 export type AircraftPhase =
   | "at_stand"
-  | "pushback"
   | "taxi_out"
   | "holding_short"
   | "lined_up"

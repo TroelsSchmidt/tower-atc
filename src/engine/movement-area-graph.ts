@@ -132,3 +132,31 @@ export class MovementAreaGraph {
     return [...this.edges.values()];
   }
 }
+
+/** The Movement Area Graph node a holding point grants (one-way) runway access to, if any. */
+export function runwayEndFromHoldingPoint(
+  graph: MovementAreaGraph,
+  holdingPointNodeId: string,
+): string | undefined {
+  return graph
+    .neighbors(holdingPointNodeId)
+    .find((id) => graph.getNode(id)?.kind === "runway_end");
+}
+
+/** The opposite threshold of the runway edge `runwayEndNodeId` belongs to. */
+export function oppositeRunwayEnd(
+  graph: MovementAreaGraph,
+  runwayEndNodeId: string,
+): string | undefined {
+  const edge = graph
+    .allEdges()
+    .find(
+      (candidate) =>
+        candidate.kind === "runway" &&
+        (candidate.from === runwayEndNodeId || candidate.to === runwayEndNodeId),
+    );
+  if (!edge) {
+    return undefined;
+  }
+  return edge.from === runwayEndNodeId ? edge.to : edge.from;
+}

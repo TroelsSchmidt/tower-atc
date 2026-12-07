@@ -25,7 +25,7 @@ The set of local ground-control rules governing which Commands are legal and how
 _Avoid_: "Mode" (implies a player-facing toggle; for MVP it's fixed per Airport)
 
 **Aircraft Phase**:
-A discrete state in an Aircraft's lifecycle within a Flight that determines which Commands are legal and suggested for it right now (e.g. At Stand, Pushback, Taxi Out, Holding Short, Lined Up, Takeoff Roll, Airborne for departures; On Final, Landing Roll, Vacating, Taxi In, At Stand for arrivals). Drives the context-aware command suggestions.
+A discrete state in an Aircraft's lifecycle within a Flight that determines which Commands are legal and suggested for it right now (e.g. At Stand, Taxi Out, Holding Short, Lined Up, Takeoff Roll, Airborne for departures; On Final, Landing Roll, Vacating, Taxi In, At Stand for arrivals). Drives the context-aware command suggestions.
 _Avoid_: State (too generic, collides with implementation state)
 
 **Flight**:

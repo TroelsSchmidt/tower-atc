@@ -24,7 +24,12 @@
  */
 
 import type { Aircraft, ClearanceKind, EngineState, Flight } from "./engine-state";
-import type { MovementAreaGraph, MovementAreaNode } from "./movement-area-graph";
+import {
+  oppositeRunwayEnd,
+  runwayEndFromHoldingPoint,
+  type MovementAreaGraph,
+  type MovementAreaNode,
+} from "./movement-area-graph";
 
 /** Fixed duration (ms) to traverse one Movement Area Graph edge of a Clearance's Path. See module doc comment. */
 export const TAXI_EDGE_DURATION_MS = 5_000;
@@ -224,34 +229,6 @@ function advanceClearance(
   }
 
   return { ...aircraft, nodeId, taxiProgressMs: progressMs };
-}
-
-/** The Movement Area Graph node a holding point grants (one-way) runway access to, if any. */
-function runwayEndFromHoldingPoint(
-  graph: MovementAreaGraph,
-  holdingPointNodeId: string,
-): string | undefined {
-  return graph
-    .neighbors(holdingPointNodeId)
-    .find((id) => graph.getNode(id)?.kind === "runway_end");
-}
-
-/** The opposite threshold of the runway edge `runwayEndNodeId` belongs to. */
-function oppositeRunwayEnd(
-  graph: MovementAreaGraph,
-  runwayEndNodeId: string,
-): string | undefined {
-  const edge = graph
-    .allEdges()
-    .find(
-      (candidate) =>
-        candidate.kind === "runway" &&
-        (candidate.from === runwayEndNodeId || candidate.to === runwayEndNodeId),
-    );
-  if (!edge) {
-    return undefined;
-  }
-  return edge.from === runwayEndNodeId ? edge.to : edge.from;
 }
 
 /**

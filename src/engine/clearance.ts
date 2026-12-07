@@ -15,6 +15,7 @@ import type {
   ParsedTaxiCommand,
 } from "./command-parser";
 import type { Aircraft, Clearance, EngineState, Flight } from "./engine-state";
+import { oppositeRunwayEnd, runwayEndFromHoldingPoint } from "./movement-area-graph";
 
 /**
  * Aircraft Phases a TAXI Command is legal from (GLOSSARY.md "Aircraft
@@ -39,7 +40,6 @@ export const TAXI_ELIGIBLE_PHASES = new Set([
  */
 const HOLD_SHORT_ELIGIBLE_PHASES = new Set([
   "at_stand",
-  "pushback",
   "taxi_out",
   "holding_short",
   "lined_up",
@@ -168,35 +168,6 @@ export function buildContinueCommand(
   return { ok: true, flight, aircraft };
 }
 
-/** The Movement Area Graph node a holding point grants (one-way) runway access to, if any. */
-function runwayEndFromHoldingPoint(
-  state: EngineState,
-  holdingPointNodeId: string,
-): string | undefined {
-  const graph = state.config.airport.graph;
-  return graph
-    .neighbors(holdingPointNodeId)
-    .find((id) => graph.getNode(id)?.kind === "runway_end");
-}
-
-/** The opposite threshold of the runway edge `runwayEndNodeId` belongs to. */
-function oppositeRunwayEnd(
-  state: EngineState,
-  runwayEndNodeId: string,
-): string | undefined {
-  const edge = state.config.airport.graph
-    .allEdges()
-    .find(
-      (candidate) =>
-        candidate.kind === "runway" &&
-        (candidate.from === runwayEndNodeId || candidate.to === runwayEndNodeId),
-    );
-  if (!edge) {
-    return undefined;
-  }
-  return edge.from === runwayEndNodeId ? edge.to : edge.from;
-}
-
 /**
  * Validates a LINEUP Command: legal only once an Aircraft has taxied to a
  * runway holding point (`holding_short`). Builds a Clearance whose Path
@@ -218,7 +189,7 @@ export function buildLineUpClearance(
     );
   }
 
-  const runwayEnd = runwayEndFromHoldingPoint(state, aircraft.nodeId);
+  const runwayEnd = runwayEndFromHoldingPoint(state.config.airport.graph, aircraft.nodeId);
   if (!runwayEnd) {
     return error(`${command.callsign} is not at a runway holding point`);
   }
@@ -250,7 +221,7 @@ export function buildTakeoffClearance(
   const { flight, aircraft } = found;
 
   if (aircraft.phase === "lined_up") {
-    const oppositeEnd = oppositeRunwayEnd(state, aircraft.nodeId);
+    const oppositeEnd = oppositeRunwayEnd(state.config.airport.graph, aircraft.nodeId);
     if (!oppositeEnd) {
       return error(`${callsign} is lined up but not on a known runway`);
     }
