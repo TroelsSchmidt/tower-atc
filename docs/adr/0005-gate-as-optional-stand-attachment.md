@@ -1,0 +1,5 @@
+# Model Gate as an optional attachment on a Stand, not its own routable node kind
+
+Real-world ground data (ENBR's AIP and OpenStreetMap) shows Stands (the aircraft parking position, independently numbered) and Gates (terminal pier doors with jet bridges, separately numbered — e.g. ENBR's Gates B13-B20 sit in front of Terminal Stands 15-20) are genuinely different things, not synonyms for the same spot. We considered keeping them as two separate `MovementAreaNodeKind`s (the original approach), but that forces every consumer (pathfinding, Command parsing, Flight generation) to treat them as interchangeable parking destinations when they aren't: a Gate is never itself a Clearance target.
+
+Instead, `Gate` is an optional attachment on a contact `Stand`: Aircraft are always cleared to the Stand, and a Stand with an attached Gate can additionally be addressed by its Gate number in a Command; a Stand without one must be addressed by its Stand number. This also gives the jet bridge a natural, automatic attach/detach trigger: the Aircraft's existing "At Stand" Phase transitions, with no new player command or Clearance kind.
