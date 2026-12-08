@@ -8,6 +8,7 @@
  * redesign this shape.
  */
 
+import type { BackgroundMapFeature } from "./background-map-features";
 import type { MovementAreaGraph } from "./movement-area-graph";
 import type { TrafficDensity } from "./traffic-density";
 
@@ -32,6 +33,12 @@ export interface Airport {
   name: string;
   graph: MovementAreaGraph;
   airlines: readonly AirlineProfile[];
+  /**
+   * Purely-visual background map features (ticket #15, ADR-0004), e.g.
+   * real apron footprints: optional, since not every Airport necessarily
+   * has them derived yet. Never consulted by the engine itself.
+   */
+  backgroundMapFeatures?: readonly BackgroundMapFeature[];
 }
 
 export type FlightDirection = "departure" | "arrival";

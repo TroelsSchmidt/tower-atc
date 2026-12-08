@@ -2,6 +2,7 @@ import "./style.css";
 import { enbr } from "./airports/enbr";
 import { renderMovementAreaGraph } from "./engine/render-movement-area-graph";
 import { renderAircraft } from "./engine/render-aircraft";
+import { createJetBridgeAnimator } from "./engine/render-jet-bridge";
 import { advance } from "./engine/advance";
 import { startSession } from "./engine/start-session";
 import { submitCommand } from "./engine/submit-command";
@@ -122,13 +123,15 @@ if (app) {
   const speedButtons = Array.from(
     app.querySelectorAll<HTMLButtonElement>(".speed-button"),
   );
+  const jetBridgeAnimator = createJetBridgeAnimator();
 
-  function renderFrame(state: EngineState): void {
+  function renderFrame(state: EngineState, deltaMs = 0): void {
     if (!canvas || !statusParagraph) return;
-    renderMovementAreaGraph(canvas, enbr.graph);
+    renderMovementAreaGraph(canvas, enbr.graph, enbr.backgroundMapFeatures);
     const ctx = canvas.getContext("2d");
     if (ctx) {
       renderAircraft(ctx, enbr.graph, state.aircraft, state.flights);
+      jetBridgeAnimator.render(ctx, enbr.graph, state.aircraft, deltaMs);
     }
     const elapsedMinutes = Math.floor(state.elapsedMs / 60_000);
     const durationMinutes = Math.floor(state.durationMs / 60_000);
@@ -216,7 +219,7 @@ if (app) {
       const deltaMs = scaleDelta(realDeltaMs, speedMultiplier);
 
       state = advance(state, deltaMs);
-      renderFrame(state);
+      renderFrame(state, deltaMs);
       renderAircraftOptions(state);
       renderSuggestionButtons(state);
 
@@ -304,6 +307,6 @@ if (app) {
   });
 
   if (canvas) {
-    renderMovementAreaGraph(canvas, enbr.graph);
+    renderMovementAreaGraph(canvas, enbr.graph, enbr.backgroundMapFeatures);
   }
 }

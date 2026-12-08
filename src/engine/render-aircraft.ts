@@ -26,7 +26,7 @@ export function renderAircraft(
 
     ctx.save();
     ctx.fillStyle = "#ffd166";
-    ctx.strokeStyle = "#2b2d42";
+    ctx.strokeStyle = "#0c1620";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(x, y, 6, 0, Math.PI * 2);

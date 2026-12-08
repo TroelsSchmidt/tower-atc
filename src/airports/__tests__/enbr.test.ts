@@ -50,4 +50,39 @@ describe("ENBR airport data", () => {
     expect(standLabels).not.toContain("44");
     expect(standLabels).not.toContain("45");
   });
+
+  it("gives every stand an inferred SIZE code (ticket #15)", () => {
+    const stands = enbr.graph.allNodes().filter((node) => node.kind === "stand");
+
+    expect(stands.length).toBeGreaterThan(0);
+    for (const stand of stands) {
+      expect(["C", "D", "E"]).toContain(stand.sizeCode);
+    }
+  });
+
+  it("infers code E for the two named Terminal Apron taxiway exceptions (stands 24 and 27)", () => {
+    const standByLabel = new Map(
+      enbr.graph.allNodes().map((node) => [node.label, node]),
+    );
+
+    expect(standByLabel.get("24")?.sizeCode).toBe("E");
+    expect(standByLabel.get("27")?.sizeCode).toBe("E");
+    // A neighboring Terminal Apron stand without the exception stays code D.
+    expect(standByLabel.get("25")?.sizeCode).toBe("D");
+  });
+
+  it("derives one background apron feature per routable apron (ADR-0004, ticket #15)", () => {
+    const features = enbr.backgroundMapFeatures ?? [];
+
+    expect(features).toHaveLength(3);
+    for (const feature of features) {
+      expect(feature.kind).toBe("apron");
+      expect(feature.points.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(features.map((feature) => feature.label).sort()).toEqual([
+      "Apron N",
+      "Remote Apron S",
+      "Terminal Apron",
+    ]);
+  });
 });

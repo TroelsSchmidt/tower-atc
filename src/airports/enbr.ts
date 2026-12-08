@@ -39,7 +39,11 @@
  * real geography.
  */
 
-import { MovementAreaGraph } from "../engine/movement-area-graph";
+import {
+  convexHullWithPadding,
+  type BackgroundMapFeature,
+} from "../engine/background-map-features";
+import { MovementAreaGraph, type Position } from "../engine/movement-area-graph";
 import type { Airport } from "../engine/engine-state";
 import { ENBR_AIRLINES } from "./enbr-traffic-mix";
 
@@ -111,6 +115,81 @@ const STANDS: Array<{ ref: string; x: number; y: number; letter: string; gateLab
   { ref: "47", x: 260, y: 588, letter: "D" },
   { ref: "48", x: 247, y: 590, letter: "D" },
 ];
+
+/**
+ * Inferred aerodrome reference code ("SIZE" badge, ticket #15) for a
+ * stand, per docs/airports/enbr-reference.md "Inferred SIZE (aerodrome
+ * reference code) by apron/taxiway": an approximation from each apron's
+ * access-taxiway wingspan limits (AD 2 ENBR 2.8), not a published
+ * per-stand fact — do not treat it as authoritative.
+ */
+function inferredSizeCode(stand: { ref: string; letter: string }): "C" | "D" | "E" {
+  const n = Number(stand.ref);
+  if (n >= 1 && n <= 11) {
+    // Remote Apron S: TWY H has no stated wingspan cap (code E); TWY N/R are reference code C.
+    return stand.letter === "H" ? "E" : "C";
+  }
+  if (n >= 41 && n <= 48) {
+    return "D"; // Apron N: TWY D wingspan capped at 41.5 m.
+  }
+  // Terminal Apron (15-20, 23-32): code E only via the named TWY G/stand 24
+  // and TWY E/stand 27 exceptions; otherwise capped at code D (TWY M/F/W).
+  return stand.ref === "24" || stand.ref === "27" ? "E" : "D";
+}
+
+/**
+ * Background map features (ADR-0004, ticket #15): one padded-convex-hull
+ * apron footprint per routable apron, derived from the real positions of
+ * the graph nodes it serves (see `convexHullWithPadding`'s doc comment
+ * for why this is a derived approximation rather than an import of ENBR's
+ * raw OSM apron polygons). Heli Apron, Heli Bravo, De-ice Pad, and the
+ * business-jet stands are real but have no modeled background footprint
+ * yet (docs/airports/enbr-reference.md "Known gaps").
+ */
+function buildEnbrBackgroundFeatures(): BackgroundMapFeature[] {
+  const standPoint = (ref: string): Position => {
+    const stand = STANDS.find((s) => s.ref === ref);
+    if (!stand) throw new Error(`Unknown stand ref "${ref}" in background feature build`);
+    return { x: stand.x, y: stand.y };
+  };
+  const accessPoint = (letter: string): Position => {
+    const access = APRON_ACCESS.find((a) => a.letter === letter);
+    if (!access) throw new Error(`Unknown apron-access letter "${letter}" in background feature build`);
+    return { x: access.x, y: access.y };
+  };
+
+  const APRON_PADDING_PX = 18;
+  const aprons: Array<{ id: string; label: string; standRefs: string[]; letters: string[] }> = [
+    {
+      id: "remote-apron-s",
+      label: "Remote Apron S",
+      standRefs: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
+      letters: ["H", "N", "R"],
+    },
+    {
+      id: "terminal-apron",
+      label: "Terminal Apron",
+      standRefs: ["15", "16", "17", "18", "19", "20", "23", "24", "25", "26", "27", "28", "29", "31", "32"],
+      letters: ["R", "M", "F", "E"],
+    },
+    {
+      id: "apron-n",
+      label: "Apron N",
+      standRefs: ["41", "42", "43", "46", "47", "48"],
+      letters: ["D"],
+    },
+  ];
+
+  return aprons.map((apron) => ({
+    id: apron.id,
+    kind: "apron" as const,
+    label: apron.label,
+    points: convexHullWithPadding(
+      [...apron.standRefs.map(standPoint), ...apron.letters.map(accessPoint)],
+      APRON_PADDING_PX,
+    ),
+  }));
+}
 
 function buildEnbrGraph(): MovementAreaGraph {
   const graph = new MovementAreaGraph();
@@ -210,6 +289,7 @@ function buildEnbrGraph(): MovementAreaGraph {
       kind: "stand",
       label: stand.ref,
       gateLabel: stand.gateLabel,
+      sizeCode: inferredSizeCode(stand),
       position: { x: stand.x, y: stand.y },
     });
     graph.addEdge({
@@ -228,4 +308,5 @@ export const enbr: Airport = {
   name: "Bergen Flesland",
   graph: buildEnbrGraph(),
   airlines: ENBR_AIRLINES,
+  backgroundMapFeatures: buildEnbrBackgroundFeatures(),
 };

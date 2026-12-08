@@ -195,6 +195,20 @@ confidently a reader can use the graph as a stand-in for the real layout:
   topology/grouping.
 - Each routable stand connects to its nearest apron-access letter node by
   one synthetic edge, rather than its exact real taxilane path.
+- **Background apron footprints (ticket #15) are a derived convex-hull
+  approximation, not an import of ENBR's raw OSM apron polygons.** A
+  least-squares affine fit of real OSM lat/lon against the graph's existing
+  stand x/y positions (attempted to place the real apron/building polygons
+  under the graph) produced large, systematically-growing residuals
+  (14-81px on an ~900px canvas), showing this project's node positions
+  were adjusted by hand at some point after an initial projection and no
+  longer line up precisely with real OSM geometry. Each apron's
+  background footprint is instead computed as a padded convex hull over
+  the real positions of the graph nodes (stands + apron-access nodes) it
+  already serves — visually representative of each apron's real extent,
+  but not literal OSM polygon data. Heli Apron, Heli Bravo, the de-ice
+  pad, and business-jet stands have no modeled background footprint yet,
+  for the same reason they have no routable stand positions (see above).
 
 ## OSM extent and query used
 
