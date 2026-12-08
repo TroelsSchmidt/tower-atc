@@ -5,10 +5,18 @@ A browser-based tower/ground air traffic control simulator. The player controls 
 ## Language
 
 **Airport**:
-A single controlled aerodrome instance in the simulator, modeled as a Movement Area Graph plus metadata (runways, gates/stands, ramps, Procedure Ruleset). The simulator supports many Airports; ENBR (Bergen Flesland) is the first.
+A single controlled aerodrome instance in the simulator, modeled as a Movement Area Graph plus metadata (runways, Stands, ramps, Procedure Ruleset). The simulator supports many Airports; ENBR (Bergen Flesland) is the first.
 
 **Movement Area Graph**:
-The directed graph representing an Airport's taxiways and runways as edges, and intersections, holding points, stands and gates as nodes. Aircraft Paths and Clearances are expressed as routes through this graph. This structure is what lets a new Airport be added as data, without changing simulation code.
+The directed graph representing an Airport's taxiways and runways as edges, and intersections, holding points and Stands as nodes. Aircraft Paths and Clearances are expressed as routes through this graph. This structure is what lets a new Airport be added as data, without changing simulation code.
+
+**Stand**:
+The physical aircraft parking position an Aircraft is cleared to taxi to or push back from: the only parking-related Movement Area Graph node kind. A Stand may optionally have an attached Gate (see Gate).
+_Avoid_: Parking position (too generic), Gate (a different, optional attachment — see Gate), Ramp (that's the apron area a Stand sits on, not a single position)
+
+**Gate**:
+The terminal pier door and jet bridge attached to a contact Stand, used for passenger boarding; not itself a Movement Area Graph node or a Clearance target. A Stand with an attached Gate may be addressed in a Command by either its Gate number or its Stand number; a Stand without one must be addressed as a Stand. Real airports (including ENBR) number Gates independently of the Stand they're attached to — they are genuinely different things, not two words for the same spot.
+_Avoid_: Stand (different concept), Pier (the building housing multiple Gates, not a Gate itself)
 
 **Command**:
 The player's compact shorthand input (our own original token grammar, inspired by but not copied from any existing game) identifying an Aircraft, a Target, and, for ground movement, a Path. Submitting a Command produces a Clearance.
