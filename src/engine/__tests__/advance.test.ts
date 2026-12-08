@@ -7,12 +7,12 @@ import {
   TAXI_EDGE_DURATION_MS,
 } from "../advance";
 import { generateSession } from "../session";
-import { enbr } from "../../airports/enbr";
+import { testAirport } from "./test-airport";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
 
 function config(overrides: Partial<SessionConfig> = {}): SessionConfig {
   return {
-    airport: enbr,
+    airport: testAirport,
     durationMinutes: 60,
     trafficDensity: "normal",
     ...overrides,
@@ -114,6 +114,36 @@ describe("advance", () => {
     ]);
   });
 
+  it("auto-attaches the jet bridge for a departure that spawns already at a gate-bearing stand (ADR-0005)", () => {
+    const flight: Flight = {
+      id: "FLT-001",
+      callsign: "SAS123",
+      airline: "Scandinavian Airlines",
+      aircraftType: "A320",
+      direction: "departure",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "STAND_2", // has gateLabel "B2" (see test-airport.ts)
+    };
+    const state = advance(stateWithFlights([flight]), 0);
+
+    expect(state.aircraft[0].gateAttached).toBe(true);
+  });
+
+  it("does not attach a jet bridge for a departure that spawns at a stand with no real Gate", () => {
+    const flight: Flight = {
+      id: "FLT-001",
+      callsign: "SAS123",
+      airline: "Scandinavian Airlines",
+      aircraftType: "A320",
+      direction: "departure",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "STAND_1", // no gateLabel (see test-airport.ts)
+    };
+    const state = advance(stateWithFlights([flight]), 0);
+
+    expect(state.aircraft[0].gateAttached).toBeUndefined();
+  });
+
   it("accumulates elapsed time across multiple calls and clamps to the Session duration", () => {
     const state = stateWithFlights([]);
 
@@ -204,6 +234,33 @@ describe("advance", () => {
       const state = advance(stateWithAircraft(aircraft), TAXI_EDGE_DURATION_MS);
 
       expect(state.aircraft[0].phase).toBe("at_stand");
+    });
+
+    it("auto-attaches the jet bridge on stopping at a Stand that has a Gate attached", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_in",
+        nodeId: "B1",
+        clearance: { path: ["B1", "STAND_2"] },
+        taxiProgressMs: 0,
+      };
+      const state = advance(stateWithAircraft(aircraft), TAXI_EDGE_DURATION_MS);
+
+      expect(state.aircraft[0].phase).toBe("at_stand");
+      expect(state.aircraft[0].gateAttached).toBe(true);
+    });
+
+    it("does not auto-attach a jet bridge at a Stand with no Gate attached", () => {
+      const aircraft: Aircraft = {
+        flightId: "FLT-001",
+        phase: "taxi_in",
+        nodeId: "B1",
+        clearance: { path: ["B1", "STAND_1"] },
+        taxiProgressMs: 0,
+      };
+      const state = advance(stateWithAircraft(aircraft), TAXI_EDGE_DURATION_MS);
+
+      expect(state.aircraft[0].gateAttached).toBeUndefined();
     });
 
     it("traverses multiple Path edges within a single large advance call", () => {
@@ -555,7 +612,7 @@ describe("advance", () => {
 
       // Taxi in to the destination stand via the Movement Area Graph.
       aircraft = state.aircraft[0];
-      const graph = enbr.graph;
+      const graph = testAirport.graph;
       const path = graph.findPath(aircraft.nodeId, "STAND_1") as string[];
       aircraft = { ...aircraft, phase: "taxi_in", clearance: { path }, taxiProgressMs: 0 };
       state = { ...state, aircraft: [aircraft] };

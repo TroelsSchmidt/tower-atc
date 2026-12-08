@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { suggestCommands } from "../command-suggestions";
 import { submitCommand } from "../submit-command";
 import { generateSession } from "../session";
-import { enbr } from "../../airports/enbr";
+import { testAirport } from "./test-airport";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
 
 function config(): SessionConfig {
-  return { airport: enbr, durationMinutes: 60, trafficDensity: "normal" };
+  return { airport: testAirport, durationMinutes: 60, trafficDensity: "normal" };
 }
 
 function stateWith(flight: Flight, aircraft: Aircraft): EngineState {

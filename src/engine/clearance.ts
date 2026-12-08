@@ -15,7 +15,7 @@ import type {
   ParsedTaxiCommand,
 } from "./command-parser";
 import type { Aircraft, Clearance, EngineState, Flight } from "./engine-state";
-import { oppositeRunwayEnd, runwayEndFromHoldingPoint } from "./movement-area-graph";
+import { oppositeRunwayEnd, runwayEndFromHoldingPoint, type MovementAreaGraph } from "./movement-area-graph";
 
 /**
  * Aircraft Phases a TAXI Command is legal from (GLOSSARY.md "Aircraft
@@ -100,6 +100,34 @@ function findAircraftByCallsign(
   return { flight, aircraft };
 }
 
+/**
+ * Resolves a parsed taxi Command's destination (either a direct node id, or
+ * a Gate label to resolve to its serving Stand — ADR-0005 "Gate as
+ * optional Stand attachment": Gate is never itself a Clearance target)
+ * into a concrete Movement Area Graph node id, or an error if it can't be.
+ */
+function resolveTaxiDestinationNodeId(
+  graph: MovementAreaGraph,
+  command: ParsedTaxiCommand,
+): { ok: true; nodeId: string } | { ok: false; reason: string } {
+  if (command.destinationGateLabel !== undefined) {
+    const stand = graph
+      .allNodes()
+      .find((node) => node.kind === "stand" && node.gateLabel === command.destinationGateLabel);
+    if (!stand) {
+      return {
+        ok: false,
+        reason: `No Stand with Gate "${command.destinationGateLabel}" for ${command.callsign}`,
+      };
+    }
+    return { ok: true, nodeId: stand.id };
+  }
+  if (command.destinationNodeId === undefined) {
+    return { ok: false, reason: `TAXI Command for ${command.callsign} is missing a destination` };
+  }
+  return { ok: true, nodeId: command.destinationNodeId };
+}
+
 /** Validates a parsed taxi Command and, if legal, builds its Clearance. */
 export function buildTaxiClearance(
   state: EngineState,
@@ -118,16 +146,20 @@ export function buildTaxiClearance(
   }
 
   const graph = state.config.airport.graph;
-  if (!graph.getNode(command.destinationNodeId)) {
-    return error(
-      `Unknown destination node "${command.destinationNodeId}" for ${command.callsign}`,
-    );
+  const resolved = resolveTaxiDestinationNodeId(graph, command);
+  if (!resolved.ok) {
+    return error(resolved.reason);
+  }
+  const destinationNodeId = resolved.nodeId;
+
+  if (!graph.getNode(destinationNodeId)) {
+    return error(`Unknown destination node "${destinationNodeId}" for ${command.callsign}`);
   }
 
-  const path = graph.findPath(aircraft.nodeId, command.destinationNodeId);
+  const path = graph.findPath(aircraft.nodeId, destinationNodeId);
   if (!path) {
     return error(
-      `No taxi route from ${aircraft.nodeId} to ${command.destinationNodeId} for ${command.callsign}`,
+      `No taxi route from ${aircraft.nodeId} to ${destinationNodeId} for ${command.callsign}`,
     );
   }
 

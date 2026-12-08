@@ -8,6 +8,7 @@
  * redesign this shape.
  */
 
+import type { BackgroundMapFeature } from "./background-map-features";
 import type { MovementAreaGraph } from "./movement-area-graph";
 import type { TrafficDensity } from "./traffic-density";
 
@@ -32,6 +33,12 @@ export interface Airport {
   name: string;
   graph: MovementAreaGraph;
   airlines: readonly AirlineProfile[];
+  /**
+   * Purely-visual background map features (ticket #15, ADR-0004), e.g.
+   * real apron footprints: optional, since not every Airport necessarily
+   * has them derived yet. Never consulted by the engine itself.
+   */
+  backgroundMapFeatures?: readonly BackgroundMapFeature[];
 }
 
 export type FlightDirection = "departure" | "arrival";
@@ -137,6 +144,15 @@ export interface Aircraft {
   holdShort?: boolean;
   /** An Anticipatory Clearance held pending its precondition (ADR-0003); see `PendingClearance`. */
   pendingClearance?: PendingClearance;
+  /**
+   * Whether this Aircraft's jet bridge is currently attached (ADR-0005
+   * "Gate as optional Stand attachment"): set automatically, never by a
+   * player Command. `true` only while `phase` is `at_stand` at a Stand
+   * with a `gateLabel`; cleared the moment the Aircraft's Phase leaves
+   * `at_stand` (see `advance.ts`/`submit-command.ts`). Always `undefined`
+   * at a Stand with no attached Gate.
+   */
+  gateAttached?: boolean;
   /**
    * Milliseconds accumulated during the `landing_roll` Aircraft Phase
    * (ticket #6), toward the fixed rollout duration `advance.ts` uses to

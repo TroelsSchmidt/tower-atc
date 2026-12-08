@@ -13,9 +13,7 @@ function describeNode(node: MovementAreaNode): string {
   const name = node.label ?? node.id;
   switch (node.kind) {
     case "stand":
-      return `stand ${name}`;
-    case "gate":
-      return `gate ${name}`;
+      return node.gateLabel ? `stand ${name}, gate ${node.gateLabel}` : `stand ${name}`;
     case "holding_point":
       return `holding point ${name}`;
     case "runway_end":

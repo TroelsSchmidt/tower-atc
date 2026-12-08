@@ -11,7 +11,6 @@ export type MovementAreaNodeKind =
   | "intersection"
   | "holding_point"
   | "stand"
-  | "gate"
   | "runway_end";
 
 export interface Position {
@@ -24,6 +23,22 @@ export interface MovementAreaNode {
   kind: MovementAreaNodeKind;
   position: Position;
   label?: string;
+  /**
+   * A real-world gate (jet bridge) label, when a `stand` node is served by
+   * one (ADR-0005 "Gate as optional Stand attachment"): Gate is not a
+   * separate Movement Area Graph node kind, since every real ENBR gate
+   * sits in front of exactly one stand. Meaningless on any other node kind.
+   */
+  gateLabel?: string;
+  /**
+   * Inferred aerodrome reference code for a `stand` node (ticket #15's
+   * "SIZE" badge), approximating the largest aircraft its access taxiway
+   * can serve (see docs/airports/enbr-reference.md "Inferred SIZE..."
+   * for the derivation and its "not authoritative per-stand" caveat).
+   * Rendering-only metadata: never consulted for routing/legality.
+   * Meaningless on any other node kind.
+   */
+  sizeCode?: "C" | "D" | "E";
 }
 
 export type MovementAreaEdgeKind = "taxiway" | "runway";

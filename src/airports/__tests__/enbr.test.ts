@@ -21,26 +21,68 @@ describe("ENBR airport data", () => {
     expect([fromNode?.label, toNode?.label].sort()).toEqual(["17", "35"]);
   });
 
-  it("includes holding points, stands, and gates as nodes", () => {
-    const kinds = enbr.graph.allNodes().map((node) => node.kind);
+  it("models exactly the two real A3/A7 connectors as holding points, and some stands with a real gate attachment", () => {
+    const nodes = enbr.graph.allNodes();
+    const holdingPoints = nodes.filter((node) => node.kind === "holding_point");
+    const stands = nodes.filter((node) => node.kind === "stand");
 
-    expect(kinds.filter((kind) => kind === "holding_point")).toHaveLength(2);
-    expect(kinds.filter((kind) => kind === "stand").length).toBeGreaterThan(
-      0,
-    );
-    expect(kinds.filter((kind) => kind === "gate").length).toBeGreaterThan(0);
+    expect(holdingPoints.map((node) => node.id).sort()).toEqual(["HP_A3", "HP_A7"]);
+    expect(stands.length).toBeGreaterThan(0);
+    expect(stands.some((node) => node.gateLabel !== undefined)).toBe(true);
   });
 
-  it("connects every stand and gate to the runway via a taxi route", () => {
-    const stops = enbr.graph
-      .allNodes()
-      .filter((node) => node.kind === "stand" || node.kind === "gate");
-
-    for (const stop of stops) {
-      expect(enbr.graph.hasPath(stop.id, "HP17")).toBe(true);
-      expect(enbr.graph.hasPath(stop.id, "HP35")).toBe(true);
+  it("connects every stand to the runway via a taxi route, through its real nearest holding point", () => {
+    for (const stand of enbr.graph.allNodes().filter((node) => node.kind === "stand")) {
+      expect(enbr.graph.hasPath(stand.id, "HP_A3")).toBe(true);
+      expect(enbr.graph.hasPath(stand.id, "HP_A7")).toBe(true);
     }
-    expect(enbr.graph.hasPath("HP35", "RWY35")).toBe(true);
-    expect(enbr.graph.hasPath("HP17", "RWY17")).toBe(true);
+    expect(enbr.graph.hasPath("HP_A3", "RWY35")).toBe(true);
+    expect(enbr.graph.hasPath("HP_A7", "RWY17")).toBe(true);
+  });
+
+  it("excludes the real numbering gaps (30, 44, 45) from routable stands", () => {
+    const standLabels = enbr.graph
+      .allNodes()
+      .filter((node) => node.kind === "stand")
+      .map((node) => node.label);
+
+    expect(standLabels).not.toContain("30");
+    expect(standLabels).not.toContain("44");
+    expect(standLabels).not.toContain("45");
+  });
+
+  it("gives every stand an inferred SIZE code (ticket #15)", () => {
+    const stands = enbr.graph.allNodes().filter((node) => node.kind === "stand");
+
+    expect(stands.length).toBeGreaterThan(0);
+    for (const stand of stands) {
+      expect(["C", "D", "E"]).toContain(stand.sizeCode);
+    }
+  });
+
+  it("infers code E for the two named Terminal Apron taxiway exceptions (stands 24 and 27)", () => {
+    const standByLabel = new Map(
+      enbr.graph.allNodes().map((node) => [node.label, node]),
+    );
+
+    expect(standByLabel.get("24")?.sizeCode).toBe("E");
+    expect(standByLabel.get("27")?.sizeCode).toBe("E");
+    // A neighboring Terminal Apron stand without the exception stays code D.
+    expect(standByLabel.get("25")?.sizeCode).toBe("D");
+  });
+
+  it("derives one background apron feature per routable apron (ADR-0004, ticket #15)", () => {
+    const features = enbr.backgroundMapFeatures ?? [];
+
+    expect(features).toHaveLength(3);
+    for (const feature of features) {
+      expect(feature.kind).toBe("apron");
+      expect(feature.points.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(features.map((feature) => feature.label).sort()).toEqual([
+      "Apron N",
+      "Remote Apron S",
+      "Terminal Apron",
+    ]);
   });
 });

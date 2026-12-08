@@ -38,13 +38,11 @@ function pickStartingNodeId(
   const candidates = airport.graph
     .allNodes()
     .filter((node) =>
-      direction === "departure"
-        ? node.kind === "stand" || node.kind === "gate"
-        : node.kind === "runway_end",
+      direction === "departure" ? node.kind === "stand" : node.kind === "runway_end",
     );
   if (candidates.length === 0) {
     throw new Error(
-      `Airport "${airport.icao}" has no ${direction === "departure" ? "stand/gate" : "runway_end"} nodes to start a Flight from`,
+      `Airport "${airport.icao}" has no ${direction === "departure" ? "stand" : "runway_end"} nodes to start a Flight from`,
     );
   }
   return pick(random, candidates).id;
@@ -52,13 +50,9 @@ function pickStartingNodeId(
 
 /** Picks a stand/gate node id for an arrival Flight's destination (ticket #6). */
 function pickDestinationNodeId(random: Random, airport: Airport): string {
-  const candidates = airport.graph
-    .allNodes()
-    .filter((node) => node.kind === "stand" || node.kind === "gate");
+  const candidates = airport.graph.allNodes().filter((node) => node.kind === "stand");
   if (candidates.length === 0) {
-    throw new Error(
-      `Airport "${airport.icao}" has no stand/gate nodes to park an arrival Flight at`,
-    );
+    throw new Error(`Airport "${airport.icao}" has no stand nodes to park an arrival Flight at`);
   }
   return pick(random, candidates).id;
 }

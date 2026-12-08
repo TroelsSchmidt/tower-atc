@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { submitCommand } from "../submit-command";
 import { generateSession } from "../session";
-import { enbr } from "../../airports/enbr";
+import { testAirport } from "./test-airport";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
 
 function config(): SessionConfig {
-  return { airport: enbr, durationMinutes: 60, trafficDensity: "normal" };
+  return { airport: testAirport, durationMinutes: 60, trafficDensity: "normal" };
 }
 
 function stateWith(flight: Flight, aircraft: Aircraft): EngineState {
@@ -48,6 +48,43 @@ describe("submitCommand", () => {
     expect(result.accepted).toBe(true);
     expect(engineState.aircraft[0].clearance?.path).toEqual(["STAND_1", "B1", "A2"]);
     expect(engineState.aircraft[0].phase).toBe("taxi_out");
+  });
+
+  it("accepts the two-token 'TAXI GATE <label>' Command, resolving it to the Stand with that Gate attached", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "at_stand", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 TAXI GATE B2");
+
+    expect(result.accepted).toBe(true);
+    expect(engineState.aircraft[0].clearance?.path.at(-1)).toBe("STAND_2");
+  });
+
+  it("rejects a 'TAXI GATE <label>' Command for a Gate label no Stand currently has", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "at_stand", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 TAXI GATE Z99");
+
+    expect(result.accepted).toBe(false);
+    expect(result.message).toContain("Z99");
+    expect(engineState).toEqual(state);
+  });
+
+  it("auto-detaches the jet bridge once a departure's Aircraft leaves at_stand via a new taxi Clearance", () => {
+    const aircraft: Aircraft = {
+      flightId: "FLT-001",
+      phase: "at_stand",
+      nodeId: "STAND_2",
+      gateAttached: true,
+    };
+    const state = stateWith(departureFlight, aircraft);
+
+    const { engineState, result } = submitCommand(state, "SAS123 TAXI HP35");
+
+    expect(result.accepted).toBe(true);
+    expect(engineState.aircraft[0].phase).toBe("taxi_out");
+    expect(engineState.aircraft[0].gateAttached).toBeUndefined();
   });
 
   it("rejects a Command illegal for the Aircraft's current Phase, leaving engine state unchanged", () => {
