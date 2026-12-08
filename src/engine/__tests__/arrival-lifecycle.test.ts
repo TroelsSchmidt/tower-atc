@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advance, ARRIVAL_TARGET_DURATION_MS, LANDING_ROLL_DURATION_MS, TAXI_EDGE_DURATION_MS } from "../advance";
 import { submitCommand } from "../submit-command";
 import { generateSession } from "../session";
-import { enbr } from "../../airports/enbr";
+import { testAirport } from "./test-airport";
 import type { EngineState, Flight, SessionConfig } from "../engine-state";
 
 /**
@@ -15,7 +15,7 @@ import type { EngineState, Flight, SessionConfig } from "../engine-state";
  */
 
 function config(): SessionConfig {
-  return { airport: enbr, durationMinutes: 60, trafficDensity: "normal" };
+  return { airport: testAirport, durationMinutes: 60, trafficDensity: "normal" };
 }
 
 const arrivalFlight: Flight = {

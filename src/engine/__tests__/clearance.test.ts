@@ -8,11 +8,11 @@ import {
   buildTaxiClearance,
 } from "../clearance";
 import { generateSession } from "../session";
-import { enbr } from "../../airports/enbr";
+import { testAirport } from "./test-airport";
 import type { Aircraft, EngineState, Flight, SessionConfig } from "../engine-state";
 
 function config(): SessionConfig {
-  return { airport: enbr, durationMinutes: 60, trafficDensity: "normal" };
+  return { airport: testAirport, durationMinutes: 60, trafficDensity: "normal" };
 }
 
 function stateWith(flight: Flight, aircraft: Aircraft): EngineState {
@@ -131,6 +131,54 @@ describe("buildTaxiClearance", () => {
     });
 
     expect(built.ok).toBe(false);
+  });
+
+  it("resolves a two-token 'STAND <n>' Command to the same destination as the legacy single-token node id form", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "at_stand", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildTaxiClearance(state, {
+      kind: "taxi",
+      callsign: "SAS123",
+      destinationNodeId: "STAND_2",
+    });
+
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.clearance.path.at(-1)).toBe("STAND_2");
+    }
+  });
+
+  it("resolves a 'TAXI GATE <label>' Command to the Stand that has that Gate attached", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "at_stand", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildTaxiClearance(state, {
+      kind: "taxi",
+      callsign: "SAS123",
+      destinationGateLabel: "B2",
+    });
+
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.clearance.path.at(-1)).toBe("STAND_2");
+    }
+  });
+
+  it("rejects 'TAXI GATE <label>' when no Stand currently has that Gate label attached", () => {
+    const aircraft: Aircraft = { flightId: "FLT-001", phase: "at_stand", nodeId: "HP35" };
+    const state = stateWith(departureFlight, aircraft);
+
+    const built = buildTaxiClearance(state, {
+      kind: "taxi",
+      callsign: "SAS123",
+      destinationGateLabel: "Z99",
+    });
+
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.reason).toContain("Z99");
+    }
   });
 });
 

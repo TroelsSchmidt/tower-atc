@@ -141,7 +141,7 @@ function phaseAfterClearanceStop(
   if (node.kind === "holding_point") {
     return "holding_short";
   }
-  if (node.kind === "stand" || node.kind === "gate") {
+  if (node.kind === "stand") {
     return "at_stand";
   }
   return currentPhase;
@@ -219,12 +219,18 @@ function advanceClearance(
 
   const nodeId = path[index];
   if (index >= path.length - 1) {
+    const stoppedNode = graph.getNode(nodeId);
+    const nextPhase = phaseAfterClearanceStop(clearance.kind, aircraft.phase, stoppedNode);
     return {
       ...aircraft,
       nodeId,
-      phase: phaseAfterClearanceStop(clearance.kind, aircraft.phase, graph.getNode(nodeId)),
+      phase: nextPhase,
       clearance: undefined,
       taxiProgressMs: undefined,
+      // Jet bridge auto-attach (ADR-0005): fires purely off the Phase
+      // transition into `at_stand`, only when the stand has a real Gate.
+      gateAttached:
+        nextPhase === "at_stand" && stoppedNode?.gateLabel !== undefined ? true : undefined,
     };
   }
 

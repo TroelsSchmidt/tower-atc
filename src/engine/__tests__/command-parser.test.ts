@@ -52,6 +52,24 @@ describe("parseCommand", () => {
     expect(parsed.kind).toBe("parse_error");
   });
 
+  it("parses the two-token 'TAXI STAND <n>' form into the equivalent destination node id", () => {
+    const parsed = parseCommand("SAS123 TAXI STAND 1");
+    expect(parsed).toEqual({
+      kind: "taxi",
+      callsign: "SAS123",
+      destinationNodeId: "STAND_1",
+    });
+  });
+
+  it("parses the two-token 'TAXI GATE <label>' form into a Gate label, not a node id", () => {
+    const parsed = parseCommand("SAS123 TAXI GATE B2");
+    expect(parsed).toEqual({
+      kind: "taxi",
+      callsign: "SAS123",
+      destinationGateLabel: "B2",
+    });
+  });
+
   it("parses a HOLD SHORT Command into a callsign", () => {
     const parsed = parseCommand("sas123 hold short");
     expect(parsed).toEqual({ kind: "hold_short", callsign: "SAS123" });

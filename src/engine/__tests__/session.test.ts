@@ -48,7 +48,7 @@ describe("generateSession", () => {
       const node = enbr.graph.getNode(flight.startingNodeId);
       expect(node).toBeDefined();
       if (flight.direction === "departure") {
-        expect(["stand", "gate"]).toContain(node?.kind);
+        expect(node?.kind).toBe("stand");
       } else {
         expect(node?.kind).toBe("runway_end");
       }

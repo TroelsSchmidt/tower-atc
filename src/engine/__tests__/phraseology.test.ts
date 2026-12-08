@@ -8,7 +8,7 @@ import {
   renderTakeoffReadback,
   renderTaxiReadback,
 } from "../phraseology";
-import { enbr } from "../../airports/enbr";
+import { testAirport as enbr } from "./test-airport";
 import type { Clearance } from "../engine-state";
 
 describe("renderTaxiReadback", () => {

@@ -98,12 +98,16 @@ export function submitCommand(
       // reached) Path end.
       const movingPhase = flight.direction === "departure" ? "taxi_out" : "taxi_in";
       const nextPhase = clearance.path.length > 1 ? movingPhase : aircraft.phase;
+      // Jet bridge auto-detach (ADR-0005): fires the moment the Aircraft's
+      // Phase leaves `at_stand` (e.g. a push-back/start-up taxi Command).
+      const leavingStand = aircraft.phase === "at_stand" && nextPhase !== "at_stand";
 
       const engineState = withUpdatedAircraft(state, aircraft.flightId, {
         ...aircraft,
         phase: nextPhase,
         clearance,
         taxiProgressMs: 0,
+        gateAttached: leavingStand ? undefined : aircraft.gateAttached,
       });
       const message = renderTaxiReadback(flight.callsign, state.config.airport.graph, clearance);
       return { engineState, result: { accepted: true, message } };

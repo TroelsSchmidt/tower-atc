@@ -11,7 +11,6 @@ export type MovementAreaNodeKind =
   | "intersection"
   | "holding_point"
   | "stand"
-  | "gate"
   | "runway_end";
 
 export interface Position {
@@ -24,6 +23,13 @@ export interface MovementAreaNode {
   kind: MovementAreaNodeKind;
   position: Position;
   label?: string;
+  /**
+   * A real-world gate (jet bridge) label, when a `stand` node is served by
+   * one (ADR-0005 "Gate as optional Stand attachment"): Gate is not a
+   * separate Movement Area Graph node kind, since every real ENBR gate
+   * sits in front of exactly one stand. Meaningless on any other node kind.
+   */
+  gateLabel?: string;
 }
 
 export type MovementAreaEdgeKind = "taxiway" | "runway";

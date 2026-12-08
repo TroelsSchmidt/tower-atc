@@ -29,7 +29,6 @@ const NODE_STYLES: Record<
   holding_point: { fill: "#d7263d", radius: 7, shape: "diamond" },
   intersection: { fill: "#8d99ae", radius: 4, shape: "circle" },
   stand: { fill: "#1b998b", radius: 8, shape: "square" },
-  gate: { fill: "#3a86ff", radius: 8, shape: "square" },
 };
 
 function drawEdge(
