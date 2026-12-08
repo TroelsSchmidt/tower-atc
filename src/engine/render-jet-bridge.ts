@@ -48,10 +48,13 @@ function drawJetBridge(
   if (progress <= 0) return;
 
   // A fixed terminal-side anchor point, offset from the stand toward
-  // negative x (the terminal building side, in this project's plan-view
-  // orientation): the bridge swings from here to the stand as it attaches.
+  // positive x: every real gate-bearing ENBR stand's apron-access taxiway
+  // node sits at a smaller x than the stand itself (west/taxiway side),
+  // so the terminal building side is consistently +x in this project's
+  // plan-view orientation. The bridge swings from here to the stand as it
+  // attaches.
   const { x, y } = node.position;
-  const anchor = { x: x - 20, y };
+  const anchor = { x: x + 20, y };
   const tipX = anchor.x + (x - anchor.x) * progress;
   const tipY = anchor.y + (y - anchor.y) * progress;
 

@@ -136,7 +136,13 @@ the exact label-to-stand pairing currently modeled is:
 Every other routable stand (Remote Apron S 1-11, Terminal 15, 16, 18, 28,
 Apron N 41-43/46-48) has no OSM gate feature near it and is bus/stairs
 boarding only — addressable only as `STAND <n>`, never `GATE <n>`
-(ADR-0005).
+(ADR-0005). The remaining real labels in the B13-B20/C33-C35/D28-D32/
+E23-E32/F23-F27 range (e.g. B13-B15/B17/B19, C33-C35, D28/D30/D31,
+E28-E30/E32, F23-F25/F27) are real OSM `gate` features but either sit
+nearest to a non-routable area (e.g. the C-pier gates are not near any of
+the three routable aprons) or did not resolve to a unique nearest
+routable stand during extraction; they are intentionally left unattached
+rather than guessed at, consistent with this doc's "Known gaps" section.
 
 ## Inferred SIZE (aerodrome reference code) by apron/taxiway
 

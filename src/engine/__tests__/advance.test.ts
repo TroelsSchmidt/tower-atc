@@ -114,6 +114,36 @@ describe("advance", () => {
     ]);
   });
 
+  it("auto-attaches the jet bridge for a departure that spawns already at a gate-bearing stand (ADR-0005)", () => {
+    const flight: Flight = {
+      id: "FLT-001",
+      callsign: "SAS123",
+      airline: "Scandinavian Airlines",
+      aircraftType: "A320",
+      direction: "departure",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "STAND_2", // has gateLabel "B2" (see test-airport.ts)
+    };
+    const state = advance(stateWithFlights([flight]), 0);
+
+    expect(state.aircraft[0].gateAttached).toBe(true);
+  });
+
+  it("does not attach a jet bridge for a departure that spawns at a stand with no real Gate", () => {
+    const flight: Flight = {
+      id: "FLT-001",
+      callsign: "SAS123",
+      airline: "Scandinavian Airlines",
+      aircraftType: "A320",
+      direction: "departure",
+      scheduledAppearanceMs: 0,
+      startingNodeId: "STAND_1", // no gateLabel (see test-airport.ts)
+    };
+    const state = advance(stateWithFlights([flight]), 0);
+
+    expect(state.aircraft[0].gateAttached).toBeUndefined();
+  });
+
   it("accumulates elapsed time across multiple calls and clamps to the Session duration", () => {
     const state = stateWithFlights([]);
 

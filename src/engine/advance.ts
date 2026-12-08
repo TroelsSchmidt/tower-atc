@@ -290,7 +290,11 @@ function advanceAircraft(
 }
 
 /** Activates Flights whose scheduled time has arrived, in scheduled order. */
-function activateDueFlights(state: EngineState, elapsedMs: number): Aircraft[] {
+function activateDueFlights(
+  state: EngineState,
+  elapsedMs: number,
+  graph: MovementAreaGraph,
+): Aircraft[] {
   const activatedFlightIds = new Set(state.aircraft.map((a) => a.flightId));
   const aircraft = [...state.aircraft];
 
@@ -301,11 +305,18 @@ function activateDueFlights(state: EngineState, elapsedMs: number): Aircraft[] {
     if (flight.scheduledAppearanceMs > elapsedMs) {
       continue;
     }
+    const isDeparture = flight.direction === "departure";
+    // A departure's Aircraft Phase starts "at_stand" (ADR-0005): if its
+    // starting Stand has a real Gate attached, the jet bridge must already
+    // read as attached on this very first appearance, not only after a
+    // later taxi-in.
+    const startingNode = graph.getNode(flight.startingNodeId);
     aircraft.push({
       flightId: flight.id,
-      phase: flight.direction === "departure" ? "at_stand" : "on_final",
+      phase: isDeparture ? "at_stand" : "on_final",
       nodeId: flight.startingNodeId,
       activatedAtMs: elapsedMs,
+      gateAttached: isDeparture && startingNode?.gateLabel !== undefined ? true : undefined,
     });
     activatedFlightIds.add(flight.id);
   }
@@ -380,7 +391,7 @@ export function advance(state: EngineState, deltaMs: number): EngineState {
 
   const elapsedMs = Math.min(state.elapsedMs + deltaMs, state.durationMs);
   const graph = state.config.airport.graph;
-  const previousAircraft = activateDueFlights(state, elapsedMs);
+  const previousAircraft = activateDueFlights(state, elapsedMs, graph);
   const aircraft = previousAircraft.map((a) => advanceAircraft(a, deltaMs, graph));
 
   const { completedFlightIds, shiftScore } = completeNewlyFinishedFlights(
